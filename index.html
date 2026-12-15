@@ -247,6 +247,13 @@
   .aglist .dayh{margin:14px 0 6px;font-weight:600;text-transform:capitalize} .aglist .dayh.today{color:var(--on)}
   .aglist .ev{font-size:16px;padding:10px 12px}
   .legend{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+  .seg{display:inline-flex;gap:4px}
+  .agmo{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.agmo .wd{font-size:12px;color:var(--muted);text-align:center;text-transform:capitalize;padding:2px 0}
+  .agmo .md{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;min-height:var(--rh);padding:4px;border-radius:10px;background:rgba(var(--w),.05);overflow:hidden;cursor:pointer}
+  .agmo .md.out{opacity:.45}.agmo .md.today{box-shadow:inset 0 0 0 2px var(--on)}.agmo .md.today .dn{background:var(--on);color:#111}
+  .agmo .dn{align-self:flex-start;min-width:24px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:11px;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;background:none}
+  .agmo .eva{font-size:12px;padding:2px 5px;flex:0 0 auto}.agmo .eva .t{color:var(--muted);margin-right:4px}
+  .agmo .more{font-size:12px;color:var(--muted);text-align:left;padding:0 4px;background:none}
   .legend .chip{min-height:36px;padding:6px 12px;font-size:14px;display:flex;align-items:center;gap:6px}
   .legend .chip i{width:10px;height:10px;border-radius:50%;background:var(--c)} .legend .chip.off{opacity:.4}
   select{width:100%;padding:12px;border-radius:12px;border:1px solid rgba(var(--w),.18);background:rgba(0,0,0,.35);color:var(--text);font:inherit}
@@ -1364,7 +1371,7 @@
 
   /* ---- agenda ---- */
   const PAL = ['#6bb7ff', '#ff7ac8', '#4cd08a', '#ffb938', '#b794ff', '#ff8f6b', '#5ee0d0', '#e6e36b'];
-  let agOff = 0, agView = LS.get('agView', 'week'), agHide = new Set(LS.get('agHide', []));
+  let agOff = 0, agMon = 0, agView = LS.get('agView2', 'month'), agHide = new Set(LS.get('agHide', []));
   const persons = () => { const b = S.persons && S.persons.length ? S.persons : ['Gezin']; const ex = [...new Set([...S.kids.map(k => k.name), ...(agSync.ev || []).map(e => e.w).filter(Boolean)])]; return [...b, ...ex.filter(n => !b.includes(n))]; };
   const pColor = w => PAL[Math.max(0, persons().indexOf(w)) % PAL.length];
   const iso = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), 12);
@@ -1500,9 +1507,9 @@
     const legend = `<div class="legend">${persons().map(w => `<button class="chip ${agHide.has(w) ? 'off' : ''}" style="--c:${pColor(w)}" data-act="agFilter" data-w="${esc(w)}"><i></i>${esc(w)}</button>`).join('')}</div>`;
     const syn = agSync.err === 'scope' ? '<div class="banner">⚠️ Agenda-koppeling heeft een API-sleutel met Logic-rechten nodig (tik op 🔄 Koppelen).</div>' : '';
     const bar = syn + `<div class="row" style="margin-bottom:10px;flex-wrap:wrap">
-      ${agView === 'week' ? `<button class="btn" data-act="agWeek" data-d="-1">◀</button><b style="font-size:18px">Week ${isoWeek(days[0])}</b><button class="btn" data-act="agWeek" data-d="1">▶</button>${agOff ? '<button class="btn sm" data-act="agWeek" data-d="0">Vandaag</button>' : ''}` : '<b style="font-size:18px">Komende 30 dagen</b>'}
+      ${agView === 'month' ? `<button class="btn" data-act="agMonth" data-d="-1">◀</button><b style="font-size:18px;text-transform:capitalize">${monthStart(agMon).toLocaleDateString('nl-BE', { month: 'long', year: 'numeric' })}</b><button class="btn" data-act="agMonth" data-d="1">▶</button>${agMon ? '<button class="btn sm" data-act="agMonth" data-d="0">Vandaag</button>' : ''}` : agView === 'week' ? `<button class="btn" data-act="agWeek" data-d="-1">◀</button><b style="font-size:18px">Week ${isoWeek(days[0])}</b><button class="btn" data-act="agWeek" data-d="1">▶</button>${agOff ? '<button class="btn sm" data-act="agWeek" data-d="0">Vandaag</button>' : ''}` : '<b style="font-size:18px">Komende 30 dagen</b>'}
       <span class="spacer"></span>
-      <button class="btn sm" data-act="agView">${agView === 'week' ? '☰ Lijst' : '▦ Week'}</button>
+      <span class="seg">${[['month', '▦ Maand'], ['week', '▤ Week'], ['list', '☰ Lijst']].map(([v, l]) => `<button class="btn sm ${agView === v ? 'primary' : ''}" data-act="agView" data-v="${v}">${l}</button>`).join('')}</span>
       <button class="btn sm" data-act="agSync">🔄 Koppelen</button><button class="btn sm" data-act="agImport">⬇ Importeer (.ics)</button><button class="btn sm" data-act="agPersons">👥 Personen</button>
       <button class="btn primary sm" data-act="agAdd" data-d="${today()}">+ Afspraak</button></div>`;
     if (agView === 'list') {
@@ -1510,7 +1517,21 @@
       oc.forEach(o => (by[o.day] ||= []).push(o));
       return bar + legend + `<div class="aglist">${Object.keys(by).map(d => `<div class="dayh ${d === today() ? 'today' : ''}">${iso(d).toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' })}${d === today() ? ' · vandaag' : ''}</div>${by[d].map(o => evBtn(o, now)).join('')}`).join('') || '<div class="empty">Geen afspraken de komende 30 dagen.</div>'}</div>`;
     }
+    if (agView === 'month') return bar + legend + agMonthGrid();
     return bar + legend + agGrid(days);
+  }
+  function monthStart(off) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(1); d.setMonth(d.getMonth() + off); return d; }
+  /* maandweergave: 7 kolommen, elke dag met zijn afspraken; tik op een dag voor de week */
+  function agMonthGrid() {
+    const m0 = monthStart(agMon), mon = m0.getMonth(), st = addD(m0, -((m0.getDay() + 6) % 7)), last = new Date(m0.getFullYear(), mon + 1, 0, 12);
+    const rows = Math.ceil((Math.round((last - st) / 864e5) + 1) / 7), days = [...Array(rows * 7)].map((_, i) => addD(st, i)), tk = today();
+    const oc = occurrences(days[0], days[days.length - 1]), by = {};
+    oc.forEach(o => (by[o.day] ||= []).push(o));
+    const rh = Math.max(76, Math.floor((innerHeight - 330) / rows)), fit = Math.max(1, Math.floor((rh - 30) / 22));
+    const head = days.slice(0, 7).map(d => `<div class="wd">${d.toLocaleDateString('nl-BE', { weekday: 'short' })}</div>`).join('');
+    const cells = days.map(d => { const k = dkey(d), l = (by[k] || []).sort((a, b) => !!b.allday - !!a.allday || (a.time || '').localeCompare(b.time || '')), n = l.length > fit ? fit - 1 : fit;
+      return `<div class="md ${d.getMonth() !== mon ? 'out' : ''} ${k === tk ? 'today' : ''}" data-act="agDay" data-d="${k}"><span class="dn">${d.getDate()}</span>${l.slice(0, n).map(o => `<button class="eva" style="--c:${pColor(o.e.who)}" data-act="agEdit" data-id="${o.e.id}">${o.time && !o.allday && !o.cont ? `<span class="t">${esc(o.time)}</span>` : ''}${esc(o.e.t)}</button>`).join('')}${l.length > n ? `<button class="more" data-act="agDay" data-d="${k}">+${l.length - n} meer</button>` : ''}</div>`; }).join('');
+    return `<div class="agmo" style="--rh:${rh}px">${head}${cells}</div>`;
   }
   const REP = [['', 'Niet herhalen'], ['d', 'Elke dag'], ['w', 'Elke week'], ['m', 'Elke maand'], ['y', 'Elk jaar']];
   function agForm(e, dateDef) {
@@ -2021,7 +2042,9 @@
     climSet: d => { const c = climate.find(x => x.id === d.id); if (!c) return; c.target = +d.v; if (+d.v > c.min) climOn(c); climSend(c, 'target_temperature', +d.v); lastSig = ''; render(); },
     climPower: d => { const c = climate.find(x => x.id === d.id); if (!c) return; c.onoff = !c.onoff; climSend(c, 'onoff', c.onoff); lastSig = ''; render(); },
     agWeek: d => { agOff = d.d === '0' ? 0 : agOff + parseInt(d.d); render(); },
-    agView: () => { agView = agView === 'week' ? 'list' : 'week'; LS.set('agView', agView); render(); },
+    agView: d => { agView = d.v || 'month'; LS.set('agView2', agView); render(); },
+    agMonth: d => { agMon = d.d === '0' ? 0 : agMon + parseInt(d.d); render(); },
+    agDay: d => { agOff = Math.round((weekStart(0) - addD(iso(d.d), -((iso(d.d).getDay() + 6) % 7))) / -6048e5); agView = 'week'; LS.set('agView2', agView); render(); },
     agFilter: d => { agHide.has(d.w) ? agHide.delete(d.w) : agHide.add(d.w); LS.set('agHide', [...agHide]); render(); },
     agAdd: d => agForm(null, d.d),
     agEdit: d => { const e = find(S.agenda, d.id); if (e) return agForm(e); const h = agSyncEv().find(x => x.id === d.id);
