@@ -279,6 +279,14 @@
   .bg-sneeuw{background-image:radial-gradient(7px 7px at 40px 60px,#fff,transparent 70%),radial-gradient(5px 5px at 160px 20px,#fffd,transparent 70%),radial-gradient(8px 8px at 250px 180px,#fff,transparent 70%),radial-gradient(4px 4px at 110px 240px,#fffb,transparent 70%);background-size:300px 300px;animation:snow 22s linear infinite;opacity:.9}
   @keyframes snow{to{background-position:30px 300px,-20px 300px,10px 300px,-40px 300px}}
   .bg-golven{background-image:repeating-radial-gradient(circle at 0 100%,transparent 0,transparent 38px,rgba(var(--w),.05) 39px,rgba(var(--w),.05) 78px)}
+  .bg-aurora{background:radial-gradient(60% 50% at 20% 20%,rgba(90,240,180,.28),transparent 70%),radial-gradient(50% 45% at 80% 30%,rgba(120,90,255,.26),transparent 70%),radial-gradient(60% 50% at 50% 90%,rgba(40,180,255,.2),transparent 70%);background-size:160% 160%;animation:aur 40s ease-in-out infinite alternate}
+  @keyframes aur{0%{background-position:0% 0%}50%{background-position:100% 40%}100%{background-position:30% 100%}}
+  .bg-bokeh{background-image:radial-gradient(circle at 12% 22%,rgba(255,200,120,.22) 0 46px,transparent 48px),radial-gradient(circle at 78% 16%,rgba(255,120,200,.18) 0 70px,transparent 72px),radial-gradient(circle at 60% 70%,rgba(120,200,255,.16) 0 90px,transparent 92px),radial-gradient(circle at 25% 80%,rgba(160,255,190,.15) 0 60px,transparent 62px),radial-gradient(circle at 90% 85%,rgba(255,230,150,.18) 0 38px,transparent 40px),radial-gradient(circle at 42% 40%,rgba(200,160,255,.12) 0 30px,transparent 32px)}
+  .bg-stippen{background-image:radial-gradient(rgba(var(--w),.09) 1.6px,transparent 2px);background-size:26px 26px}
+  .bg-diagonaal{background-image:repeating-linear-gradient(135deg,rgba(var(--w),.04) 0 14px,transparent 14px 28px)}
+  .bgpics{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.bgp{position:relative;width:110px;height:70px;border-radius:10px;background:center/cover rgba(var(--w),.08);cursor:pointer;outline:2px solid transparent}
+  .bgp.sel{outline:3px solid var(--on)}.bgp button{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:0;min-height:0}
+  .bgp.add{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;text-align:center;line-height:1.1;color:var(--muted)}.bgp.add small{font-size:11px}
   .bg-raster{background-image:linear-gradient(rgba(var(--w),.05) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--w),.05) 1px,transparent 1px);background-size:44px 44px}
   .cs-glas .card,.cs-glas .kpi,.cs-glas .clim{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(var(--w),.1)}
   .cs-effen .card,.cs-effen .kpi,.cs-effen .clim{background:rgba(var(--w),.14)}
@@ -480,7 +488,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.3';
+  var APP_VER = '2026-12-15.4';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -536,13 +544,42 @@
     zonsondergang: ['Zonsondergang', { bg1: '#3a1230', bg2: '#4a2410', mid: '#2a1220', text: '#fff1e8', muted: '#e0b4a0', w: '255,255,255', hdr: 'rgba(40,14,32,.9)', navbg: 'rgba(100,36,60,.92)', sheet: '#3a1d2c', accent: '#ff9b52' }],
     roze: ['Roze', { bg1: '#3a1030', bg2: '#1a1040', mid: '#241030', text: '#fff0fa', muted: '#d9a8cc', w: '255,255,255', hdr: 'rgba(38,12,40,.9)', navbg: 'rgba(90,30,90,.92)', sheet: '#34183a', accent: '#ff7ac8' }],
     licht: ['Licht', { bg1: '#f4f6fa', bg2: '#e6ebf5', mid: '#eef1f8', text: '#1b2330', muted: '#5d6b80', w: '0,0,0', hdr: 'rgba(255,255,255,.92)', navbg: 'rgba(255,255,255,.95)', sheet: '#ffffff' }],
+    oceaan: ['Oceaan', { bg1: '#06263a', bg2: '#0a3a4a', mid: '#072a3a', text: '#e6f7ff', muted: '#8fbad0', w: '255,255,255', hdr: 'rgba(5,30,45,.9)', navbg: 'rgba(10,70,95,.92)', sheet: '#0d3346', accent: '#2dd4bf' }],
+    noorderlicht: ['Noorderlicht', { bg1: '#04201f', bg2: '#1b0a3a', mid: '#081a2a', text: '#e8fff8', muted: '#8fc9bb', w: '255,255,255', hdr: 'rgba(4,24,30,.9)', navbg: 'rgba(20,60,80,.92)', sheet: '#10283a', accent: '#5af0b4' }],
+    lavendel: ['Lavendel', { bg1: '#231a3d', bg2: '#3a2350', mid: '#2a1d44', text: '#f6f0ff', muted: '#bba9d9', w: '255,255,255', hdr: 'rgba(35,26,60,.9)', navbg: 'rgba(80,55,130,.92)', sheet: '#33264f', accent: '#b794f6' }],
+    herfst: ['Herfst', { bg1: '#2b1606', bg2: '#3a1f0c', mid: '#2a1708', text: '#fff3e6', muted: '#d6b28e', w: '255,255,255', hdr: 'rgba(40,22,8,.9)', navbg: 'rgba(110,55,20,.92)', sheet: '#3a2312', accent: '#f59e0b' }],
+    koffie: ['Koffie', { bg1: '#1e1510', bg2: '#2c1f17', mid: '#231912', text: '#f5ece4', muted: '#b9a493', w: '255,255,255', hdr: 'rgba(30,21,16,.92)', navbg: 'rgba(70,50,38,.94)', sheet: '#2e221a', accent: '#d4a373' }],
+    neon: ['Neon', { bg1: '#0a0014', bg2: '#001a1f', mid: '#07000f', text: '#f0f6ff', muted: '#9a8fc0', w: '255,255,255', hdr: 'rgba(10,0,22,.92)', navbg: 'rgba(40,0,70,.92)', sheet: '#160a2a', accent: '#00f0ff' }],
+    leisteen: ['Leisteen', { bg1: '#1f242d', bg2: '#2a303b', mid: '#232831', text: '#eceff4', muted: '#a3acbd', w: '255,255,255', hdr: 'rgba(31,36,45,.92)', navbg: 'rgba(55,63,78,.94)', sheet: '#2b313c', accent: '#88c0d0' }],
+    mint: ['Mint (licht)', { bg1: '#eaf8f2', bg2: '#d7efe6', mid: '#e2f5ed', text: '#123026', muted: '#4f7566', w: '0,0,0', hdr: 'rgba(240,250,246,.93)', navbg: 'rgba(240,250,246,.96)', sheet: '#f6fcf9', accent: '#10a37f' }],
+    hemel: ['Hemel (licht)', { bg1: '#e8f2ff', bg2: '#f4e9ff', mid: '#eef0ff', text: '#1a2140', muted: '#5b6590', w: '0,0,0', hdr: 'rgba(245,248,255,.93)', navbg: 'rgba(245,248,255,.96)', sheet: '#ffffff', accent: '#4f7cff' }],
     zand: ['Zand (licht)', { bg1: '#f6efe3', bg2: '#eadfcb', mid: '#f1e8d8', text: '#2b2418', muted: '#7a6c55', w: '0,0,0', hdr: 'rgba(250,244,232,.93)', navbg: 'rgba(250,244,232,.96)', sheet: '#fbf6ea', accent: '#d9822b' }],
   };
-  const BGS = [['verloop', 'Verloop'], ['effen', 'Effen'], ['sterren', 'Sterren ✨'], ['sneeuw', 'Sneeuw ❄️'], ['golven', 'Golven'], ['raster', 'Raster'], ['foto', 'Eigen foto 🖼️']];
+  const BGS = [['verloop', 'Verloop'], ['effen', 'Effen'], ['aurora', 'Noorderlicht 🌌'], ['bokeh', 'Lichtjes'], ['sterren', 'Sterren ✨'], ['sneeuw', 'Sneeuw ❄️'], ['golven', 'Golven'], ['stippen', 'Stippen'], ['diagonaal', 'Strepen'], ['raster', 'Raster'], ['foto', "Eigen foto's 🖼️"]];
+  /* eigen thema: twee zelfgekozen kleuren, de rest wordt afgeleid */
+  function customTheme(o) {
+    const c1 = /^#[0-9a-f]{6}$/i.test(o.c1) ? o.c1 : '#1d2b4a', c2 = /^#[0-9a-f]{6}$/i.test(o.c2) ? o.c2 : '#3a1d3f';
+    const lum = h => { const n = parseInt(h.slice(1), 16); return ((n >> 16) & 255) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114; }, light = (lum(c1) + lum(c2)) / 2 > 150;
+    return light ? { bg1: c1, bg2: c2, mid: c1, text: '#1b2330', muted: '#4d5869', w: '0,0,0', hdr: c1 + 'ee', navbg: c1 + 'f2', sheet: '#ffffff' }
+      : { bg1: c1, bg2: c2, mid: c1, text: '#f2f5fa', muted: '#b4bccb', w: '255,255,255', hdr: c1 + 'e6', navbg: c2 + 'eb', sheet: c1 };
+  }
+  const autoDay = () => { const h = new Date().getHours(); return h >= 7 && h < 19; };
+  /* eigen achtergrondfoto's: in IndexedDB (zelfde opslag als de schermbeveiliging, met bg:1) */
+  let bgList = null, bgIdx = 0, bgT = null;
+  async function bgPhotos() { if (bgList) return bgList; try { bgList = (await idb.all()).filter(p => p.bg); } catch { bgList = []; }
+    const old = LS.get('bgimg', ''); if (old && !bgList.length) { const p = { id: uid(), bg: 1, data: old }; try { await idb.put(p); bgList = [p]; localStorage.removeItem('bgimg'); } catch { bgList = [p]; } }
+    return bgList; }
+  async function bgApplyPhoto() {
+    const o = S.ovr, bg = $('bgfx'); if ((o.bg || 'verloop') !== 'foto') return;
+    const l = await bgPhotos(); clearInterval(bgT); if (!l.length) { bg.style.backgroundImage = ''; return; }
+    const show = () => { const p = o.bgPic && o.bgPic !== 'wissel' ? l.find(x => x.id === o.bgPic) || l[0] : l[bgIdx % l.length], d = (o.dim ?? 40) / 100;
+      bg.style.backgroundImage = `linear-gradient(rgba(0,0,0,${d}),rgba(0,0,0,${d})),url("${p.data}")`; bg.style.filter = o.blur ? `blur(${o.blur}px)` : ''; bg.style.inset = o.blur ? `-${o.blur * 2}px` : ''; };
+    show(); if (o.bgPic === 'wissel' && l.length > 1) bgT = setInterval(() => { bgIdx++; show(); }, (o.bgEvery || 15) * 60e3);
+  }
   const FONTS = { systeem: ['Standaard', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'], rond: ['Afgerond', '"Nunito","Varela Round","Trebuchet MS",ui-rounded,system-ui,sans-serif'], serif: ['Klassiek', 'Georgia,"Times New Roman",serif'], mono: ['Techniek', 'ui-monospace,"SF Mono",Menlo,Consolas,monospace'], hand: ['Speels', '"Comic Sans MS","Chalkboard SE","Segoe Print",cursive,system-ui'] };
   const RADII = { klein: ['Hoekig', '8px'], normaal: ['Normaal', '18px'], rond: ['Heel rond', '28px'] };
   function applyTheme() {
-    const r = document.documentElement.style, o = S.ovr, th = (THEMES[o.theme] || THEMES.donker)[1];
+    const r = document.documentElement.style, o = S.ovr, th = o.theme === 'eigen' ? customTheme(o) : o.theme === 'auto' ? THEMES[autoDay() ? 'licht' : 'donker'][1] : (THEMES[o.theme] || THEMES.donker)[1];
     r.setProperty('--bg1', th.bg1); r.setProperty('--bg2', th.bg2); r.setProperty('--mid', th.mid); r.setProperty('--text', th.text); r.setProperty('--muted', th.muted);
     r.setProperty('--w', th.w); r.setProperty('--hdr', th.hdr); r.setProperty('--navbg', th.navbg); r.setProperty('--sheet', th.sheet);
     r.setProperty('--font', (FONTS[o.font] || FONTS.systeem)[1]); r.setProperty('--radius', (RADII[o.radius] || RADII.normaal)[1]);
@@ -553,16 +590,22 @@
     document.body.className = document.body.className.replace(/\b(cs|edge)-\w+/g, '').trim() + ' cs-' + (o.cards || 'glas') + ' edge-' + (o.edge || 'geen') + (editMode ? ' editing' : '');
     const bg = $('bgfx'), mode = o.bg || 'verloop'; bg.className = ''; bg.style.cssText = '';
     document.body.style.background = mode === 'effen' ? th.bg1 : '';
-    if (mode === 'foto') { const img = LS.get('bgimg', ''); if (img) bg.style.cssText = `background-image:linear-gradient(rgba(0,0,0,${(o.dim ?? 40) / 100}),rgba(0,0,0,${(o.dim ?? 40) / 100})),url(${img})`; }
+    clearInterval(bgT);
+    if (mode === 'foto') setTimeout(() => { try { bgApplyPhoto(); } catch {} }, 0);
     else if (mode !== 'verloop' && mode !== 'effen') bg.className = 'bg-' + mode;
   }
   function openStyle() {
     const sh = $('sheetForm'), o = S.ovr, sw = ['', '#ffb938', '#ff7ac8', '#4cd08a', '#6bb7ff', '#b794f6', '#ff6b6b', '#2dd4bf', '#ffd166'];
     const draw = () => {
       sh.innerHTML = `<h3>🎨 Stijl en achtergrond</h3>
-        <label class="lb">Thema</label><div>${Object.entries(THEMES).map(([k, [n, t]]) => `<button class="pv ${(o.theme || 'donker') === k ? 'sel' : ''}" data-th="${k}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2});color:${t.text}">${n}</button>`).join('')}</div>
+        <label class="lb">Thema</label><div>${Object.entries(THEMES).map(([k, [n, t]]) => `<button class="pv ${(o.theme || 'donker') === k ? 'sel' : ''}" data-th="${k}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2});color:${t.text}">${n}</button>`).join('')}<button class="pv ${o.theme === 'auto' ? 'sel' : ''}" data-th="auto" style="background:linear-gradient(135deg,#f4f6fa 50%,#0d1a1c 50%);color:#888">🌗 Automatisch</button><button class="pv ${o.theme === 'eigen' ? 'sel' : ''}" data-th="eigen" style="background:linear-gradient(135deg,${customTheme(o).bg1},${customTheme(o).bg2});color:${customTheme(o).text}">🎨 Eigen kleuren</button></div>
+        ${o.theme === 'auto' ? '<div class="help">Licht van 7 tot 19 uur, daarna donker.</div>' : ''}
+        ${o.theme === 'eigen' ? `<div class="row" style="gap:14px;margin-top:8px;align-items:center"><label>Kleur 1 <input type="color" id="st_c1" value="${customTheme(o).bg1}" style="width:48px;height:40px;border:0;background:none;padding:0;vertical-align:middle"></label><label>Kleur 2 <input type="color" id="st_c2" value="${customTheme(o).bg2}" style="width:48px;height:40px;border:0;background:none;padding:0;vertical-align:middle"></label><span class="help">Lichte kleuren geven donkere tekst.</span></div>` : ''}
         <label class="lb">Achtergrond</label><div class="chips">${BGS.map(([k, n]) => `<button class="chip ${(o.bg || 'verloop') === k ? 'active' : ''}" data-bg="${k}">${n}</button>`).join('')}</div>
-        ${(o.bg === 'foto') ? `<input type="file" id="st_file" accept="image/*" style="width:100%;margin-top:8px"><label class="lb">Donkerder maken: ${o.dim ?? 40}%</label><input type="range" id="st_dim" min="0" max="85" value="${o.dim ?? 40}">` : ''}
+        ${(o.bg === 'foto') ? `<div class="bgpics">${(bgList || []).map(p => `<div class="bgp ${o.bgPic === p.id || (!o.bgPic && p === bgList[0]) ? 'sel' : ''}" data-bp="${p.id}" style="background-image:url('${p.data}')"><button data-bpdel="${p.id}" aria-label="verwijderen">✕</button></div>`).join('')}<label class="bgp add">＋<br><small>Foto's toevoegen</small><input type="file" id="st_file" accept="image/*" multiple hidden></label></div>
+          ${(bgList || []).length > 1 ? `<label class="lb">Welke foto</label><div class="chips"><button class="chip ${o.bgPic !== 'wissel' ? 'active' : ''}" data-bpm="een">De gekozen foto</button><button class="chip ${o.bgPic === 'wissel' ? 'active' : ''}" data-bpm="wissel">Wisselen</button>${o.bgPic === 'wissel' ? [5, 15, 60].map(m => `<button class="chip ${(o.bgEvery || 15) === m ? 'active' : ''}" data-bpe="${m}">elke ${m} min</button>`).join('') : ''}</div>` : ''}
+          <label class="lb">Donkerder maken: ${o.dim ?? 40}%</label><input type="range" id="st_dim" min="0" max="85" value="${o.dim ?? 40}">
+          <label class="lb">Vervagen: ${o.blur || 0} px</label><input type="range" id="st_blur" min="0" max="20" value="${o.blur || 0}">` : ''}
         <label class="lb">Accentkleur</label><div class="swatches">${sw.map(c => `<button class="sw ${(o.accent || '') === c ? 'sel' : ''}" data-c="${c}" style="background:${c || 'conic-gradient(#ffb938,#ff7ac8,#4cd08a,#6bb7ff,#ffb938)'}" aria-label="kleur"></button>`).join('')}<input type="color" id="st_col" value="${/^#[0-9a-f]{6}$/i.test(o.accent) ? o.accent : '#ffb938'}" style="width:44px;height:44px;border:0;background:none;padding:0"></div>
         <label class="lb">Kaarten</label><div class="chips">${[['glas', 'Glas'], ['effen', 'Effen'], ['rand', 'Doorzichtig']].map(([k, n]) => `<button class="chip ${(o.cards || 'glas') === k ? 'active' : ''}" data-cs="${k}">${n}</button>`).join('')}</div>
         <label class="lb">Randen rond tegels</label><div class="chips">${[['geen', 'Geen randen'], ['dun', 'Dunne rand']].map(([k, n]) => `<button class="chip ${(o.edge || 'geen') === k ? 'active' : ''}" data-ed="${k}">${n}</button>`).join('')}</div>
@@ -574,7 +617,7 @@
       $('st_ok').onclick = () => $('ovForm').classList.remove('show');
       $('st_reset').onclick = () => { Object.assign(o, { theme: '', bg: '', accent: '', cards: '', edge: '', radius: '', font: '', scale: 100, dim: 40 }); save(); applyTheme(); draw(); };
       sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { o.accent = ''; set('theme', b.dataset.th); });
-      sh.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => set('bg', b.dataset.bg));
+      sh.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { set('bg', b.dataset.bg); if (b.dataset.bg === 'foto') bgPhotos().then(draw); });
       sh.querySelectorAll('[data-c]').forEach(b => b.onclick = () => set('accent', b.dataset.c));
       sh.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => set('cards', b.dataset.cs));
       sh.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => set('edge', b.dataset.ed));
@@ -583,15 +626,20 @@
       sh.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => set('scale', +b.dataset.sc));
       $('st_col').onchange = () => set('accent', $('st_col').value);
       if ($('st_dim')) $('st_dim').oninput = () => { o.dim = +$('st_dim').value; applyTheme(); };
+      if ($('st_blur')) { $('st_blur').oninput = () => { o.blur = +$('st_blur').value; applyTheme(); }; $('st_blur').onchange = () => { save(); draw(); }; }
+      ['st_c1', 'st_c2'].forEach(id => { if ($(id)) { $(id).oninput = () => { o[id.slice(3)] = $(id).value; applyTheme(); }; $(id).onchange = () => { save(); draw(); }; } });
+      sh.querySelectorAll('[data-bp]').forEach(b => b.onclick = e => { if (e.target.closest('[data-bpdel]')) return; o.bgPic = b.dataset.bp; save(); applyTheme(); draw(); });
+      sh.querySelectorAll('[data-bpdel]').forEach(b => b.onclick = async () => { try { await idb.del(b.dataset.bpdel); } catch {} bgList = bgList.filter(p => p.id !== b.dataset.bpdel); if (o.bgPic === b.dataset.bpdel) o.bgPic = ''; save(); applyTheme(); draw(); });
+      sh.querySelectorAll('[data-bpm]').forEach(b => b.onclick = () => { o.bgPic = b.dataset.bpm === 'wissel' ? 'wissel' : ((bgList || [])[0] || {}).id || ''; save(); applyTheme(); draw(); });
+      sh.querySelectorAll('[data-bpe]').forEach(b => b.onclick = () => set('bgEvery', +b.dataset.bpe));
       if ($('st_dim')) $('st_dim').onchange = () => { save(); draw(); };
-      if ($('st_file')) $('st_file').onchange = () => { const f = $('st_file').files[0]; if (!f) return; const im = new Image(), u = URL.createObjectURL(f);
-        im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-          try { LS.set('bgimg', c.toDataURL('image/jpeg', .72)); applyTheme(); toast('Achtergrond ingesteld'); } catch { toast('Foto te groot'); } };
-        im.onerror = () => toast('Kon de foto niet lezen'); im.src = u; };
+      if ($('st_file')) $('st_file').onchange = async () => { const fs = [...$('st_file').files]; if (!fs.length) return; toast('Foto’s laden…'); await bgPhotos();
+        for (const f of fs) { try { const p = { id: uid(), bg: 1, data: await shrink(f, 1920, .8) }; await idb.put(p); bgList.push(p); o.bgPic = o.bgPic === 'wissel' ? 'wissel' : p.id; } catch { toast('Een foto kon niet worden opgeslagen'); } }
+        save(); applyTheme(); draw(); };
     };
-    $('ovForm').classList.add('show'); draw();
+    $('ovForm').classList.add('show'); draw(); bgPhotos().then(() => { if ($('ovForm').classList.contains('show') && (o.bg === 'foto')) draw(); });
   }
+  setInterval(() => { if (S.ovr.theme === 'auto') applyTheme(); }, 10 * 60e3);
   function slim(all) {
     const out = {};
     for (const [id, d] of Object.entries(all)) {
@@ -2450,7 +2498,7 @@
     if (saverOn) return; saverOn = true; const el = $('saver'); el.classList.add('show');
     if (cfg.tab !== 'start' || pg !== 0) { cfg.tab = 'start'; pg = 0; LS.set('tab', 'start'); LS.set('page', 0); render(); }
     el.classList.add('nopic'); svClock(true);
-    if (!svPics) { try { svPics = (await Promise.race([idb.all(), new Promise((_, rej) => setTimeout(rej, 4000))])).map(p => p.data); } catch { svPics = []; } }
+    if (!svPics) { try { svPics = (await Promise.race([idb.all(), new Promise((_, rej) => setTimeout(rej, 4000))])).filter(p => !p.bg).map(p => p.data); } catch { svPics = []; } }
     if (!saverOn) return; el.classList.toggle('nopic', !svPics.length); svI = Math.floor(Math.random() * Math.max(1, svPics.length)); svShow(); svClock(true);
     clearInterval(svT); let n = 0;
     svT = setInterval(() => { if (!saverOn) return; n += 5; svClock(n % 60 === 0); if (svPics.length > 1 && n % saverCfg().every === 0) { svI = (svI + 1) % svPics.length; svShow(); } }, 5000);
@@ -2458,7 +2506,7 @@
   function stopSaver() { saverOn = false; clearInterval(svT); $('saver').classList.remove('show'); lastTap = Date.now(); }
   $('saver').addEventListener('click', e => { e.stopPropagation(); stopSaver(); });
   async function openSaver() {
-    const SV = saverCfg(), sh = $('sheetForm'); let pics = []; try { pics = await idb.all(); } catch { toast('Foto-opslag is niet beschikbaar in deze browser'); }
+    const SV = saverCfg(), sh = $('sheetForm'); let pics = []; try { pics = (await idb.all()).filter(p => !p.bg); } catch { toast('Foto-opslag is niet beschikbaar in deze browser'); }
     const draw = () => {
       sh.innerHTML = `<h3>🖼️ Schermbeveiliging</h3><div class="z">Na een tijd zonder aanraken toont de tablet een grote klok over je eigen foto's. De klok schuift elke minuut een stukje op, zodat het scherm niet inbrandt. Tik om terug te gaan; je komt dan op de eerste startpagina.</div>
         <label class="pick"><input type="checkbox" id="sv_on" ${SV.on ? 'checked' : ''}><span>Schermbeveiliging aan</span></label>
