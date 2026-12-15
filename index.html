@@ -490,7 +490,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.8';
+  var APP_VER = '2026-12-15.10';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -2464,6 +2464,29 @@
      Daarna blijft de rand en de tegel van die sensor knipperen zolang het alarm aan staat. Een nieuwe sensor die afgaat start alles opnieuw. */
   var leakAck = LS.get('leakAck', ''), leakBeepT = 0, actx = null;
   function leaks() { return Object.values(sensors).filter(s => !dOv(s.id).hide && (s.water || s.smoke || s.co)); }
+  /* een alarm blijft op het scherm staan tot iemand "Ik kijk ernaar" tikt, ook als de sensor intussen weer droog is
+     (een kort alarm van een paar seconden mag niet ongemerkt voorbijgaan) */
+  var leakMem = LS.get('leakMem', {}), leakChk = LS.get('leakChk', Date.now());
+  const leakKind = s => s.water ? 'water' : s.smoke ? 'smoke' : 'co';
+  function leakRemember(id, kind, at, end) {
+    const s = sensors[id], m = leakMem[id] || (leakMem[id] = { kind, at, name: s ? `${sName(s)} (${dRoom(s)})` : id, ack: false });
+    m.kind = kind; if (at < m.at) m.at = at; if (end) m.end = end; else delete m.end; LS.set('leakMem', leakMem);
+  }
+  /* ook alarmen die gemist werden terwijl het scherm uit stond: kijk in Homey's Insights wat er sinds de laatste keer gebeurde */
+  let leakHistBusy = false;
+  async function leakHist() {
+    if (leakHistBusy || !online) return; leakHistBusy = true;
+    try { const since = leakChk - 5000, now = Date.now();
+      for (const sn of Object.values(sensors)) for (const [cap, kind] of [['alarm_water', 'water'], ['alarm_smoke', 'smoke'], ['alarm_co', 'co']]) {
+        if (!(kind in sn) || dOv(sn.id).hide) continue;
+        const lid = `homey:device:${sn.id}:${cap}`, r = await api(`/manager/insights/log/${encodeURIComponent(lid)}/entry?resolution=last6Hours`).catch(() => api(`/manager/insights/log/homey:device:${sn.id}/${cap}/entry?resolution=last6Hours`)).catch(() => null), v = r && (r.values || r);
+        if (!Array.isArray(v)) continue;
+        const ts = v.map(e => ({ t: Date.parse(e.t), v: e.v })).filter(e => e.t >= since).sort((a, b) => a.t - b.t);
+        ts.forEach((e, i) => { if (e.v === true) { const off = ts.slice(i + 1).find(x => x.v === false); leakRemember(sn.id, kind, e.t, off ? off.t : (sn[kind] ? 0 : now)); } });
+      }
+      leakChk = now; LS.set('leakChk', leakChk); leakTick();
+    } finally { leakHistBusy = false; }
+  }
   function beep() {
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
       [0, .28].forEach(t => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = 1150; g.gain.setValueAtTime(.0001, actx.currentTime + t);
@@ -2471,15 +2494,20 @@
     } catch {}
   }
   function leakTick() {
-    const L = leaks(), fx = $('leakfx');
+    const L = leaks(), fx = $('leakfx'), now = Date.now();
     document.querySelectorAll('.leakflash').forEach(e => e.classList.remove('leakflash'));
-    if (!L.length) { fx.className = ''; clearInterval(leakBeepT); leakBeepT = 0; if (leakAck) { leakAck = ''; LS.set('leakAck', ''); } return; }
-    const key = L.map(s => s.id).sort().join(','), big = leakAck !== key;
-    if (saverOn) stopSaver(); if (sleeping) wake(); $('dimfx').style.opacity = 0;
-    const w = L.some(s => s.water), sm = L.some(s => s.smoke), co = L.some(s => s.co);
+    if (!leakMem) return;
+    L.forEach(s => { const m = leakMem[s.id]; if (!m) leakRemember(s.id, leakKind(s), now, 0); else if (m.end) { m.at = now; delete m.end; m.ack = false; LS.set('leakMem', leakMem); } });
+    Object.entries(leakMem).forEach(([id, m]) => { if (!m.end && !L.some(s => s.id === id)) { m.end = now; LS.set('leakMem', leakMem); } });
+    const M = Object.entries(leakMem).filter(([, m]) => !(m.ack && m.end));
+    if (!M.length) { fx.className = ''; clearInterval(leakBeepT); leakBeepT = 0; if (leakAck) { leakAck = ''; LS.set('leakAck', ''); } return; }
+    const big = M.some(([, m]) => !m.ack);
+    if (big) { if (saverOn) stopSaver(); if (sleeping) wake(); $('dimfx').style.opacity = 0; try { if (window.fully) { fully.turnScreenOn(); fully.bringToForeground && fully.bringToForeground(); } } catch {} }
+    const ks = M.map(([, m]) => m.kind), w = ks.includes('water'), sm = ks.includes('smoke'), co = ks.includes('co');
     $('lkIc').textContent = w ? '💧' : sm ? '🔥' : '☠️';
     $('lkT').textContent = [w && 'Waterlek!', sm && 'Rook!', co && 'CO-alarm!'].filter(Boolean).join(' + ');
-    $('lkW').textContent = L.map(s => `${sName(s)} (${dRoom(s)})`).join(' · ');
+    $('lkW').textContent = M.map(([, m]) => m.name + ' · ' + (m.end ? `alarm om ${hm(m.at)}, nu weer in orde` : `sinds ${hm(m.at)}`)).join('   |   ');
+    if (!L.length && !big) { fx.className = ''; return; }
     fx.className = 'show' + (big ? ' big' : '');
     if (big && !leakBeepT) { beep(); leakBeepT = setInterval(beep, 4000); } else if (!big && leakBeepT) { clearInterval(leakBeepT); leakBeepT = 0; }
     // tegels met deze sensoren laten knipperen (kamer-widgets, deuren/ramen, sensortegels)
@@ -2487,7 +2515,7 @@
     L.forEach(s => document.querySelectorAll(`#main [data-id="${CSS.escape(s.id)}"]`).forEach(e => { const t = e.closest('.hw, .tile, .card') || e; t.classList.add('leakflash'); }));
     document.querySelectorAll('#main .al.bad').forEach(e => e.classList.add('leakflash'));
   }
-  $('lkAck').onclick = () => { leakAck = leaks().map(s => s.id).sort().join(','); LS.set('leakAck', leakAck); leakTick(); };
+  $('lkAck').onclick = () => { Object.keys(leakMem).forEach(id => { if (leakMem[id].end) delete leakMem[id]; else leakMem[id].ack = true; }); LS.set('leakMem', leakMem); leakTick(); };
   $('lkGo').onclick = () => { $('lkAck').onclick(); if (cfg.tab !== 'start') acts.goto({ tab: 'start' }); };
   setInterval(leakTick, 3000);
   document.addEventListener('pointerdown', () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; }, true);
@@ -2585,6 +2613,8 @@
   agPull(); setInterval(() => { if (!document.hidden) agPull(); }, 60000);
   setTimeout(shopPull, 2500); setInterval(() => { if (!document.hidden) shopPull(); }, 45000);
   setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+  setInterval(() => { if (document.hidden) refresh(); }, 10000);     // ook met het scherm uit blijven kijken naar lek/rook/CO
+  setInterval(() => leakHist().catch(() => {}), 60000); setTimeout(() => leakHist().catch(() => {}), 6000);
   lnRefresh(); setInterval(() => lnRefresh(), 30 * 60 * 1000);
   wxPull(); setInterval(() => { if (!document.hidden) wxPull(); }, 10 * 60 * 1000);
   if (!cfg.ip || !cfg.key) openSettings();
