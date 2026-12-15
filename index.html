@@ -490,7 +490,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.6';
+  var APP_VER = '2026-12-15.7';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -2035,9 +2035,9 @@
     const sh = $('sheetForm');
     const draw = () => {
       sh.innerHTML = `<h3>✏️ Aanpassen</h3><div class="z">Pas het dashboard aan. Alles wordt op deze tablet bewaard (en zit in de back-up bij ⚙︎).</div>
-        <div class="menu"><button class="btn" id="mEdit">${editMode ? '✅ Bewerkmodus uitzetten' : '✏️ Bewerkmodus: tegels, kamers en radiatoren aanpassen'}</button>
+        <div class="menu"><button class="btn" id="mEdit">${editMode ? '✅ Bewerkmodus uitzetten' : '✏️ Bewerkmodus: blokken op het startscherm verplaatsen, toevoegen en van formaat veranderen, tegels, kamers en radiatoren aanpassen'}</button>
         <button class="btn" id="mDev">➕ Apparaat toevoegen of terugzetten</button><button class="btn" id="mRoom">🏷️ Kamer toevoegen</button>
-        <button class="btn" id="mTabs">🗂️ Tabbladen: volgorde en zichtbaarheid</button><button class="btn" id="mSync">📅 Agenda koppelen / synchroniseren</button><button class="btn" id="mPers">👥 Personen in de agenda</button><button class="btn" id="mStyle">🎨 Stijl en achtergrond (thema, foto, lettertype…)</button><button class="btn" id="mHome">🧩 Startscherm indelen: widgets, formaat en plek</button><button class="btn" id="mKids">🧒 Kinderen: namen, icoon, toevoegen</button><button class="btn" id="mSaver">🖼️ Schermbeveiliging: klok met foto's</button><button class="btn" id="mNight">🌙 Nachtmodus en scherm</button><button class="btn" id="mBat">🔋 Batterijen bekijken</button></div>
+        <button class="btn" id="mTabs">🗂️ Tabbladen: volgorde en zichtbaarheid</button><button class="btn" id="mSync">📅 Agenda koppelen / synchroniseren</button><button class="btn" id="mPers">👥 Personen in de agenda</button><button class="btn" id="mStyle">🎨 Stijl en achtergrond (thema, foto, lettertype…)</button><button class="btn" id="mKids">🧒 Kinderen: namen, icoon, toevoegen</button><button class="btn" id="mSaver">🖼️ Schermbeveiliging: klok met foto's</button><button class="btn" id="mNight">🌙 Nachtmodus en scherm</button><button class="btn" id="mBat">🔋 Batterijen bekijken</button></div>
         <div class="actions"><button class="btn primary" id="mClose">Klaar</button></div>`;
       $('mClose').onclick = () => $('ovForm').classList.remove('show');
       $('mEdit').onclick = () => { $('ovForm').classList.remove('show'); setEdit(!editMode); };
@@ -2045,7 +2045,6 @@
       $('mPers').onclick = () => acts.agPersons();
       $('mRoom').onclick = () => acts.roomAdd();
       $('mStyle').onclick = openStyle;
-      $('mHome').onclick = () => { $('ovForm').classList.remove('show'); acts.goto({ tab: 'start' }); setEdit(true); };
       $('mNight').onclick = openNight; $('mSaver').onclick = openSaver; $('mBat').onclick = openBats;
       $('mKids').onclick = () => { $('ovForm').classList.remove('show'); acts.goto({ tab: 'kids' }); if (!parent) acts.parent(); };
     };
