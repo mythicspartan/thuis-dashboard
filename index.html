@@ -2,6 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -416,7 +417,7 @@
   <div class="actions" style="margin-top:8px"><button class="btn" id="btnTest">🔎 Test verbinding met Homey</button></div>
   <div class="help" id="testOut"></div>
   <div class="help">Sleutel maken: my.homey.app → je Homey → Instellingen → API-sleutels. Rechten: apparaten bekijken, apparaten bedienen, zones bekijken, en voor de agenda-koppeling ook Logic (variabelen) bekijken en bewerken.</div>
-  <div class="actions"><button class="btn" id="setCancel">Annuleer</button><button class="btn primary" id="setSave">Opslaan</button></div>
+  <div class="actions"><span class="help" style="margin-right:auto">Versie <span id="appVer"></span></span><button class="btn" id="setCancel">Annuleer</button><button class="btn primary" id="setSave">Opslaan</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
 
@@ -478,6 +479,18 @@
   const homeyUrls = ip => { const h = ipOnly(ip), out = ['http://' + h]; if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) out.push('https://' + h.replace(/\./g, '-') + '.homey.homeylocal.com'); return out; };
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
+  /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
+  var APP_VER = '2026-12-15.3';
+  function checkUpd() {
+    if (location.protocol !== 'https:' || isClaude) return;
+    fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+      const m = /var APP_VER = '([^']+)'/.exec(t); if (!m || m[1] === APP_VER) return;
+      const busy = () => editMode || document.querySelector('.overlay.show') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+      const go = () => { if (busy()) return setTimeout(go, 20e3); location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + location.hash); };
+      go();
+    }).catch(() => {});
+  }
+  setTimeout(checkUpd, 8e3); setInterval(checkUpd, 3 * 60e3);
   async function api(path, opt = {}) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 5000);
@@ -2212,7 +2225,7 @@
   $('ovDev').addEventListener('click', e => { if (e.target === $('ovDev')) closeSheet(); });
 
   /* ================= instellingen ================= */
-  function openSettings() {
+  function openSettings() { $('appVer').textContent = APP_VER;
     $('ip').value = cfg.ip; $('key').value = cfg.key; $('showSockets').checked = cfg.sockets; $('pin').value = S.pin || ''; $('backup').value = '';
     $('ovSet').classList.add('show');
   }
