@@ -170,6 +170,8 @@
   .task .e{font-size:28px;line-height:1}
   .task .p{font-size:12px;color:var(--muted)}
   .task.done{background:rgba(76,208,138,.22);border-color:var(--ok)}
+  .task.locked{background:rgba(var(--w),.06);border-color:transparent;filter:grayscale(1);opacity:.55}.task.locked::after{content:"🔒";color:inherit}
+  .mv{display:flex;gap:6px;margin-top:2px}.mv span{display:inline-flex;align-items:center;justify-content:center;width:34px;height:28px;border-radius:8px;background:rgba(var(--w),.14);font-size:14px}
   .task.done::after{content:"✓";position:absolute;right:6px;top:4px;color:var(--ok);font-weight:700}
   .reward{background:rgba(255,185,56,.1);border-radius:14px;padding:10px 6px;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-size:14px;border:2px solid transparent}
   .reward.can{border-color:var(--on);background:rgba(255,185,56,.22)}
@@ -491,7 +493,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.12';
+  var APP_VER = '2026-12-15.13';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1293,18 +1295,22 @@
       ${parent ? '<button class="btn sm" style="margin-left:auto" data-act="kidAdd">+ Kind toevoegen</button>' : ''}<button class="btn sm ${parent ? 'primary' : ''}" style="${parent ? '' : 'margin-left:auto'}" data-act="parent">${parent ? '🔓 Ouders (aan)' : '🔒 Ouders'}</button></div>
       <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">${S.kids.map(kidCard).join('')}</div>`;
   }
+  /* taakjes die al afgevinkt waren toen een beloning werd ingewisseld: grijs tot morgen (of tot een ouder ze vrijgeeft) */
+  const kidLocked = k => k.lock && k.lock.day === today() ? k.lock.ids : [];
+  const mvBtns = (act, k, id, i, n) => `<span class="mv">${i > 0 ? `<span data-act="${act}" data-k="${k}" data-i="${id}" data-d="-1" aria-label="naar voren">◀</span>` : ''}${i < n - 1 ? `<span data-act="${act}" data-k="${k}" data-i="${id}" data-d="1" aria-label="naar achteren">▶</span>` : ''}</span>`;
   function kidCard(k) {
-    const dn = k.done[today()] || {}, n = k.tasks.filter(t => dn[t.id]).length, all = k.tasks.length && n === k.tasks.length;
+    const dn = k.done[today()] || {}, n = k.tasks.filter(t => dn[t.id]).length, all = k.tasks.length && n === k.tasks.length, lk = kidLocked(k);
     const pct = Math.min(100, Math.round(k.points / Math.max(1, k.goal) * 100));
     return `<div class="card kid" style="--c:${esc(k.color)}">
       <div class="head"><div class="avatar">${k.av ? icoH(k.av) : esc(k.name.slice(0, 1).toUpperCase())}</div><div><div class="nm">${esc(k.name)}</div><div class="muted">${n} van ${k.tasks.length} taakjes vandaag</div></div>
         <div class="pts"><b>${k.points}</b> ★<div class="muted">doel ${k.goal}</div></div></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <h2 class="sec">🏠 Mijn taakjes ${parent ? `<button class="btn sm" data-act="taskAdd" data-k="${k.id}">+ Taak</button>` : ''}</h2>
-      <div class="tasks">${k.tasks.map(t => `<button class="task ${dn[t.id] ? 'done' : ''}" data-act="task" data-k="${k.id}" data-t="${t.id}"><span class="e">${icoH(t.e)}</span>${esc(t.t)}<span class="p">+${t.p} ★${parent ? ' · ✎' : ''}</span></button>`).join('') || '<div class="muted">Geen taakjes</div>'}</div>
+      <div class="tasks">${k.tasks.map((t, i) => `<button class="task ${dn[t.id] ? 'done' : ''} ${lk.includes(t.id) && dn[t.id] ? 'locked' : ''}" data-act="task" data-k="${k.id}" data-t="${t.id}"><span class="e">${icoH(t.e)}</span>${esc(t.t)}<span class="p">+${t.p} ★${parent ? ' · ✎' : ''}</span>${parent ? mvBtns('taskMv', k.id, t.id, i, k.tasks.length) : ''}</button>`).join('') || '<div class="muted">Geen taakjes</div>'}</div>
       ${all ? `<div class="allgood">🎉 Goed gedaan, ${esc(k.name)}! Alles gedaan.</div>` : ''}
       <h2 class="sec">🎁 Beloningen ${parent ? `<button class="btn sm" data-act="rewAdd" data-k="${k.id}">+ Beloning</button>` : ''}</h2>
-      <div class="tasks">${k.rewards.map(r => `<button class="reward ${k.points >= r.c ? 'can' : ''}" data-act="reward" data-k="${k.id}" data-r="${r.id}"><span class="e">${icoH(r.e)}</span>${esc(r.t)}<span class="p">${r.c} ★${parent ? ' · ✎' : ''}</span></button>`).join('') || '<div class="muted">Geen beloningen</div>'}</div>
+      ${parent && lk.some(id => dn[id]) ? `<div class="parentbar"><button class="btn sm" data-act="taskUnlock" data-k="${k.id}">🔓 Grijze taakjes vrijgeven</button></div>` : ''}
+      <div class="tasks">${k.rewards.map((r, i) => `<button class="reward ${k.points >= r.c ? 'can' : ''}" data-act="reward" data-k="${k.id}" data-r="${r.id}"><span class="e">${icoH(r.e)}</span>${esc(r.t)}<span class="p">${r.c} ★${parent ? ' · ✎' : ''}</span>${parent ? mvBtns('rewMv', k.id, r.id, i, k.rewards.length) : ''}</button>`).join('') || '<div class="muted">Geen beloningen</div>'}</div>
       ${parent ? `<div class="parentbar"><button class="btn sm" data-act="kidPts" data-k="${k.id}">Punten aanpassen</button><button class="btn sm" data-act="kidEdit" data-k="${k.id}">✎ Naam, icoon, kleur &amp; doel</button></div>` : ''}
     </div>`;
   }
@@ -2090,6 +2096,7 @@
         onSave: v => { t.e = v.e || '⭐'; t.t = v.t || t.t; t.p = Math.max(0, parseInt(v.p) || 0); save(); render(); },
         onDelete: () => { k.tasks = k.tasks.filter(x => x !== t); save(); render(); } });
       const dn = (k.done[today()] ||= {});
+      if (dn[t.id] && kidLocked(k).includes(t.id)) return toast('Dit taakje is al ingewisseld voor een beloning. Morgen kan het weer.');
       if (dn[t.id]) { delete dn[t.id]; k.points = Math.max(0, k.points - t.p); } else { dn[t.id] = true; k.points += t.p; }
       for (const day of Object.keys(k.done)) if (day < dkey(new Date(Date.now() - 30 * 864e5))) delete k.done[day];
       save(); render();
@@ -2102,8 +2109,12 @@
         onSave: v => { r.e = v.e || '🎁'; r.t = v.t || r.t; r.c = Math.max(1, parseInt(v.c) || 1); save(); render(); },
         onDelete: () => { k.rewards = k.rewards.filter(x => x !== r); save(); render(); } });
       if (k.points < r.c) return toast(`Nog ${r.c - k.points} ★ sparen voor "${r.t}"`);
-      form({ title: `${r.e} ${r.t}`, sub: `${k.name} geeft ${r.c} ★ uit (je hebt er ${k.points}).`, ok: 'Ja, inwisselen', onSave: () => { k.points -= r.c; save(); render(); toast('Veel plezier, ' + k.name + '! 🎉'); } });
+      form({ title: `${r.e} ${r.t}`, sub: `${k.name} geeft ${r.c} ★ uit (je hebt er ${k.points}).`, ok: 'Ja, inwisselen', onSave: () => { k.points -= r.c; const dn = k.done[today()] || {};
+        k.lock = { day: today(), ids: [...new Set([...kidLocked(k), ...k.tasks.filter(t => dn[t.id]).map(t => t.id)])] }; save(); render(); toast('Veel plezier, ' + k.name + '! 🎉'); } });
     },
+    taskUnlock: d => { const k = find(S.kids, d.k); if (!parent) return; delete k.lock; save(); render(); toast('Taakjes vrijgegeven'); },
+    taskMv: d => { const k = find(S.kids, d.k), a = k.tasks, i = a.findIndex(x => x.id === d.i), j = i + +d.d; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
+    rewMv: d => { const k = find(S.kids, d.k), a = k.rewards, i = a.findIndex(x => x.id === d.i), j = i + +d.d; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
     rewAdd: d => { const k = find(S.kids, d.k); form({ title: 'Nieuwe beloning voor ' + k.name, fields: [{ k: 'e', label: 'Icoon', type: 'icon', value: '🎁' }, { k: 't', label: 'Beloning' }, { k: 'c', label: 'Kost (sterren)', type: 'number', value: 50 }],
       onSave: v => { if (!v.t) return; k.rewards.push({ id: uid(), e: v.e || '🎁', t: v.t, c: Math.max(1, parseInt(v.c) || 50) }); save(); render(); } }); },
     kidPts: d => { const k = find(S.kids, d.k); form({ title: 'Punten van ' + k.name, fields: [{ k: 'p', label: 'Aantal sterren', type: 'number', value: k.points }], onSave: v => { k.points = Math.max(0, parseInt(v.p) || 0); save(); render(); } }); },
