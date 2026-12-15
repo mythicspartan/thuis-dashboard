@@ -344,6 +344,7 @@
   body.edge-geen .card,body.edge-geen .kpi,body.edge-geen .clim,body.edge-geen .tile,body.edge-geen .agtg,body.edge-geen .hw,body.edge-geen .day,body.edge-geen .agday,body.edge-geen .reward{border:0!important}
   body.edge-geen.cs-rand .card,body.edge-geen.cs-rand .kpi,body.edge-geen.cs-rand .clim,body.edge-geen.cs-rand .tile:not(.on){background:rgba(var(--w),.06)}
   body.edge-geen .hw.soon{box-shadow:none}
+  body .hw.hw.bd-dun{border:1px solid rgba(var(--w),.22)!important}body .hw.hw.bd-accent{border:2px solid var(--on)!important}body .hw.hw.bd-geen{border:0!important}
   body.edge-dun .card,body.edge-dun .kpi,body.edge-dun .clim,body.edge-dun .tile:not(.on),body.edge-dun .agtg{border:1px solid rgba(var(--w),.16)}
   .hw.soon{box-shadow:inset 0 0 0 3px var(--on)}
   .alerts{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
@@ -488,7 +489,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.4';
+  var APP_VER = '2026-12-15.5';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1048,7 +1049,7 @@
       }
       const soon = w.t === 'afval' && afvalNext()[0] && daysTo(afvalNext()[0].d) <= 1;
       const style = narrow ? `height:${w.h}px` : hwPos(w) + (sel ? ';z-index:7' : '');
-      return `<div class="hw card ${szOf(w)} ${act ? 'click' : ''} ${editMode ? 'edit' : ''} ${sel ? 'sel' : ''} ${soon ? 'soon' : ''} ${(hwBusy[w.t] || 0) > Date.now() ? 'busy' : ''}" data-wid="${w.id}" style="${style}" ${act}>
+      return `<div class="hw card ${w.bd ? 'bd-' + w.bd : ''} ${szOf(w)} ${act ? 'click' : ''} ${editMode ? 'edit' : ''} ${sel ? 'sel' : ''} ${soon ? 'soon' : ''} ${(hwBusy[w.t] || 0) > Date.now() ? 'busy' : ''}" data-wid="${w.id}" style="${style}" ${act}>
         <div class="hwb">${inner}</div>
         ${editMode && !narrow ? `${sel ? `<div class="hwtool"><span class="dim">${Math.round(w.w)}×${Math.round(w.h)}</span><button data-act="hwEdit" data-wid="${w.id}">⚙ Opties</button></div>` : ''}${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(h => `<i class="rh" data-h="${h}"></i>`).join('')}` : ''}</div>`;
     }).join('');
@@ -1105,6 +1106,7 @@
     const T = HW_TYPES[w.t], kid = w.t === 'kid' ? find(S.kids, w.k) : null, sh = $('sheetForm');
     sh.innerHTML = `<h3>${T[0]} ${esc(kid ? kid.name : w.t === 'room' ? w.z : T[1])}</h3><div class="z">Formaat: ${Math.round(w.w)}×${Math.round(w.h)} px. Trek aan de bolletjes op de hoeken en zijkanten om het in elk formaat groter of kleiner te maken; sleep het blok om het overal neer te zetten. Of kies hieronder een standaardformaat.</div>
       <label class="lb">Standaardformaat</label><div class="sizes">${HW_SIZES.map(([k, l]) => `<button class="chip" data-s="${k}">${l}</button>`).join('')}</div>
+      <label class="lb">Rand rond dit blok</label><div class="chips">${[['', 'Zoals ingesteld in Stijl'], ['geen', 'Geen rand'], ['dun', 'Dunne rand'], ['accent', 'Rand in accentkleur']].map(([k, l]) => `<button class="chip ${(w.bd || '') === k ? 'active' : ''}" data-bd="${k}">${l}</button>`).join('')}</div>
       ${w.t === 'weather' ? `<label class="lb" for="wxPl">Plaats</label><div class="row"><input id="wxPl" type="text" value="${esc(H.wx.name)}" autocomplete="off" style="flex:1"><button class="btn" id="wxGo">Zoek</button></div><div class="help" id="wxMsg">Nu: ${esc(H.wx.name)} (internet nodig om een plaats te zoeken)</div>` : ''}
       ${w.t === 'remote' ? `<label class="lb" for="hwFl">Flow die dit uitvoert</label><select id="hwFl"><option>Laden…</option></select><div class="help" id="hwMsg">De knop start deze flow op je Homey. De API-sleutel heeft hiervoor het recht om flows te starten nodig.</div>` : ''}
       ${w.t === 'clim' ? `<label class="lb" for="hwCl">Welke thermostaat</label><select id="hwCl">${climate.map(c => `<option value="${esc(c.id)}" ${c.id === w.c ? 'selected' : ''}>${esc(dName(c))}</option>`).join('')}</select>` : ''}
@@ -1119,6 +1121,7 @@
       <div class="actions"><button class="btn danger" id="hwDel">Verwijderen</button><button class="btn primary" id="hwOk">Klaar</button></div>`;
     sh.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const p = HW_PRE[b.dataset.s]; w.w = p[0]; w.h = p[1]; w.x = Math.max(0, Math.min(REF - w.w, w.x)); save(); $('ovForm').classList.remove('show'); render(); });
     $('hwOk').onclick = () => $('ovForm').classList.remove('show');
+    sh.querySelectorAll('[data-bd]').forEach(b => b.onclick = () => { if (b.dataset.bd) w.bd = b.dataset.bd; else delete w.bd; save(); render(); sh.querySelectorAll('[data-bd]').forEach(x => x.classList.toggle('active', x === b)); });
     if ($('hwCl')) $('hwCl').onchange = () => { w.c = $('hwCl').value; save(); render(); };
     if ($('hwPg')) $('hwPg').onchange = () => { const to = H.pages[+$('hwPg').value]; if (!to || to === H.pages[pg]) return; H.w = H.w.filter(x => x !== w); Object.assign(w, firstFree(to.w, w.w, w.h)); to.w.push(w); hwSel = null; save(); $('ovForm').classList.remove('show'); render(); toast('Verplaatst naar ' + to.name); };
     if ($('cmSel')) $('cmSel').onchange = () => { w.c = H.cam = $('cmSel').value; save(); render(); };
