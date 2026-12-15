@@ -44,7 +44,8 @@
 
 
   /* startscherm-widgets */
-  .hcv{position:relative}
+  .hcv{position:relative;touch-action:pan-y}
+  html,body{overscroll-behavior-x:none}main{overflow-x:clip}
   .hcv.stack{display:flex;flex-direction:column;gap:10px}
   .hw{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:14px;transition:transform .15s}
   .hcv.stack .hw{position:relative}
@@ -489,7 +490,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.5';
+  var APP_VER = '2026-12-15.6';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1057,11 +1058,15 @@
     return pager + `<div class="hcv ${slide} ${narrow ? 'stack' : ''} ${editMode && !narrow ? 'ed' : ''}" id="hcv" style="${narrow ? '' : `height:${bottom + (editMode ? 300 : 0)}px`}">${items}</div>${!H.w.length ? `<div class="empty">${editMode ? 'Geen blokken op deze pagina. Tik op “+ Widget”.' : P.auto === 'rooms' ? 'De kamers verschijnen zodra Homey verbonden is.' : 'Deze pagina is nog leeg. Tik op ✏️ → 🧩 Startscherm indelen om blokken toe te voegen.'}</div>` : ''}`;
   }
   /* vegen tussen startpagina's */
-  const swStart = (x, y, el) => { swipe = (!editMode && cfg.tab === 'start' && !el.closest('input,select,textarea,.rmd,.dcl,.hcll,.ppl')) ? { x, y, t: Date.now() } : null; };
+  const swStart = (x, y, el) => { swipe = (!editMode && cfg.tab === 'start' && !el.closest('input,select,textarea')) ? { x, y, t: Date.now() } : null; };
   const swEnd = (x, y) => { const s0 = swipe; swipe = null; if (!s0) return; const dx = x - s0.x, dy = y - s0.y;
     if (Math.abs(dx) > 80 && Math.abs(dy) < 70 && Date.now() - s0.t < 800) { hwSup = Date.now() + 250; goPage(pg + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); } };
   $('main').addEventListener('touchstart', e => { if (e.touches.length === 1) swStart(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
-  $('main').addEventListener('touchend', e => { const t = e.changedTouches[0]; if (t) swEnd(t.clientX, t.clientY); }, { passive: true });
+  let swLast = null;
+  $('main').addEventListener('touchmove', e => { const t = e.touches[0]; if (t) swLast = [t.clientX, t.clientY]; }, { passive: true });
+  $('main').addEventListener('touchend', e => { const t = e.changedTouches[0]; if (t) swEnd(t.clientX, t.clientY); swLast = null; }, { passive: true });
+  /* als de browser het vegen zelf overneemt komt er geen touchend maar touchcancel: dan de laatst bekende positie gebruiken */
+  $('main').addEventListener('touchcancel', () => { if (swLast) swEnd(swLast[0], swLast[1]); swLast = null; }, { passive: true });
   $('main').addEventListener('mousedown', e => swStart(e.clientX, e.clientY, e.target));
   $('main').addEventListener('mouseup', e => swEnd(e.clientX, e.clientY));
   /* slepen en formaat trekken: volledig vrij, in stappen van 10 px (alleen in bewerkmodus) */
