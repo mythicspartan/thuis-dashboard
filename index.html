@@ -50,9 +50,9 @@
   .hw h3{margin:0 0 6px;font-size:15px}
   .hw.click{cursor:pointer}
   .hw.s .big{font-size:18px}
-  .hw.edit{outline:2px dashed rgba(var(--w),.3);outline-offset:-2px;touch-action:none;cursor:grab;user-select:none;overflow:visible}
+  .hw.edit{outline:2px dashed rgba(var(--w),.3);outline-offset:-2px;touch-action:pan-y;cursor:grab;user-select:none;overflow:visible}
   .hw.edit .hwb{pointer-events:none;overflow:hidden;border-radius:calc(var(--radius) - 6px)}
-  .hw.sel{outline:3px solid var(--on);z-index:6}
+  .hw.sel{outline:3px solid var(--on);z-index:6}.hw.edit.sel{touch-action:none}
   .hwghost{position:absolute;box-sizing:border-box;border:3px dashed var(--on);border-radius:var(--radius);background:rgba(var(--w),.06);pointer-events:none;z-index:1}
   .hcv.ed{background-image:radial-gradient(rgba(var(--w),.14) 1px,transparent 1.5px);background-size:calc(100% / 24) 20px}
   .hwtool .dim{align-self:center;background:#000a;color:#fff;border-radius:8px;padding:4px 8px;font-size:12px}
@@ -320,6 +320,10 @@
   .zone .sc{font-size:12px}
   /* randloze tegels en kaarten (de stijl 'Alleen rand' blijft wel een rand tonen) */
   .card,.kpi,.clim,.tile,.agtg{border:0}
+  .afl{display:flex;flex-direction:column;gap:3px;min-height:0;overflow:hidden}.afr{display:flex;align-items:baseline;gap:8px;font-size:15px;line-height:24px;color:var(--muted)}
+  .afr .afn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.afr .afd{white-space:nowrap;font-size:14px}
+  .afr.first{color:var(--text);font-weight:700;font-size:17px}.afr.first .afd{color:var(--on);font-size:15px}
+  .afb{font-size:12px;background:var(--on);color:var(--on-text);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:2px}
   /* Randen: standaard geen (ook bij 'Doorzichtig' en oude opgeslagen stijlen); 'dun' geeft een fijne lijn */
   body.edge-geen .card,body.edge-geen .kpi,body.edge-geen .clim,body.edge-geen .tile,body.edge-geen .agtg,body.edge-geen .hw,body.edge-geen .day,body.edge-geen .agday,body.edge-geen .reward{border:0!important}
   body.edge-geen.cs-rand .card,body.edge-geen.cs-rand .kpi,body.edge-geen.cs-rand .clim,body.edge-geen.cs-rand .tile:not(.on){background:rgba(var(--w),.06)}
@@ -943,9 +947,10 @@
         return `<h3>🍽️ Vanavond eten</h3><div class="big">${m && m.t ? esc(m.t) : 'Nog niets gepland'}</div>${m && m.ing && sz !== 's' ? `<div class="muted">${esc(m.ing)}</div>` : ''}`; }
       case 'afval': { const nx = afvalNext();
         if (!nx.length) return `<h3>🗑️ Afval</h3><div class="big">Nog geen data</div><div class="muted">Tik om in te vullen</div>`;
-        const first = daysTo(nx[0].d), soon = nx.filter(x => daysTo(x.d) === first);
-        return `<h3>🗑️ Afval</h3><div class="big">${soon.map(x => esc(x.a.e + ' ' + x.a.t)).join(' + ')}</div><div class="muted">${first <= 0 ? 'Vandaag' : first === 1 ? 'Morgen — buiten zetten!' : fmtD(nx[0].d) + ' (over ' + first + ' d)'}</div>` +
-          (sz !== 's' && nx.length > soon.length ? `<div class="muted" style="margin-top:6px">Daarna: ${nx.slice(soon.length, soon.length + 3).map(x => esc(x.a.e) + ' ' + rel(daysTo(x.d))).join(' · ')}</div>` : ''); }
+        // compacte regels: past ook in een klein blok, zoveel ophaalbeurten als de hoogte toelaat
+        const first = daysTo(nx[0].d), rows = Math.max(1, Math.floor(((w.h || 130) - 46) / 27)), when = n => n <= 0 ? 'Vandaag' : n === 1 ? 'Morgen' : n < 7 ? fmtD(nx.find(x => daysTo(x.d) === n).d).split(' ')[0] + ' (' + n + ' d)' : n + ' dagen';
+        return `<h3>🗑️ Afval${first === 1 ? ' <span class="afb">buiten zetten!</span>' : first <= 0 ? ' <span class="afb">vandaag</span>' : ''}</h3><div class="afl">${nx.slice(0, rows).map((x, i) => { const n = daysTo(x.d);
+          return `<div class="afr ${n === first ? 'first' : ''}"><span class="afn">${esc(x.a.e)} ${esc(x.a.t)}</span><span class="afd">${esc(when(n))}</span></div>`; }).join('')}</div>`; }
       case 'shop': { const todo = S.shop.filter(i => !i.done);
         return `<h3>🛒 Boodschappen</h3><div class="big">${todo.length} te halen</div>${sz !== 's' ? `<div class="muted">${todo.slice(0, sz === 'l' || sz === 'x' ? 14 : 5).map(i => esc(i.t)).join(' · ') || 'Lijstje is leeg'}</div>` : ''}`; }
       case 'kid': { const k = find(S.kids, w.k); if (!k) return null; const kav = k.av ? icoH(k.av) : '⭐'; const dn = k.done[today()] || {}, n = k.tasks.filter(t => dn[t.id]).length, pct = Math.min(100, Math.round(k.points / Math.max(1, k.goal) * 100));
@@ -1021,6 +1026,7 @@
     const up = ev => {
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
       hwSup = Date.now(); hwDrag = false;
+      if (ev.type === 'pointercancel') { el.classList.remove('drag'); if (moving) render(); return; }
       if (moving && ev.type === 'pointerup') { Object.assign(w, { x: tgt.x, y: tgt.y, w: tgt.w, h: tgt.h }); H.w = H.w.filter(x => x !== w).concat(w); save(); }
       hwSel = id; render();
     };
@@ -1087,6 +1093,17 @@
   /* ---- muziekspeler ---- */
   /* Afspelen: het dashboard schrijft {dev, q, n} in de Logic-variabele MP_REQ. De flow "Dashboard – muziek afspelen" start
      vanzelf zodra MP_REQ verandert (geen recht 'flows starten' nodig), speelt af via de Echo en schrijft {done: n, ok, msg} terug. */
+  /* ▶ op een Echo zonder wachtrij: Alexa kan dan niet 'hervatten', dus speel de laatste zoekopdracht opnieuw af via de flow */
+  async function mpQuick(sp, q) {
+    const H = home(); toast('▶ ' + q + ' op ' + sp.name + '…', 4000);
+    try {
+      let id = H.mpVar; if (!id) { const vs = await api('/manager/logic/variable/'); const v = Object.values(vs || {}).find(x => x.name === 'MP_REQ'); if (v) { id = H.mpVar = v.id; save(); } }
+      if (!id) return toast('Variabele MP_REQ niet gevonden op je Homey', 5000);
+      const res = await mpSend(id, { dev: sp.id, q, n: Date.now() });
+      toast(!res ? 'Verzoek niet doorgegeven (rechten op Logic?)' : res.pending ? 'De muziekflow op Homey reageert niet' : res.ok ? '▶ ' + q + ' speelt op ' + sp.name : 'Alexa kon het niet afspelen' + (res.msg ? ': ' + res.msg : ''), 5000);
+      [1500, 4000, 9000].forEach(t => setTimeout(refresh, t));
+    } catch (e) { toast('Mislukt' + (e.status ? ' (fout ' + e.status + ')' : ' (Homey niet bereikbaar)'), 5000); }
+  }
   async function mpSend(id, req) {
     const value = JSON.stringify(req), path = '/manager/logic/variable/' + id;
     for (const body of [{ variable: { value } }, { value }]) {
@@ -2042,7 +2059,9 @@
     hwEdit: d => openHw(d.wid),
     hwAdd: () => openHwAdd(),
     mpOpen: () => openPlayer(),
-    spCtl: d => { const sp = curSpeaker(); if (!sp) return; if (d.c === 'pp') spSet(sp, 'speaker_playing', !sp.playing); else if (d.c === 'next') spSet(sp, 'speaker_next', true); else spSet(sp, 'speaker_prev', true); },
+    spCtl: d => { const sp = curSpeaker(); if (!sp) return;
+      if (d.c === 'pp' && sp.echo && !sp.playing && !sp.track) { const last = (home().mpHist || [])[0]; if (last) mpQuick(sp, last); else openPlayer(); return; }
+      if (d.c === 'pp') spSet(sp, 'speaker_playing', !sp.playing); else if (d.c === 'next') spSet(sp, 'speaker_next', true); else spSet(sp, 'speaker_prev', true); },
     hwReset: () => { const H = home(); form({ title: 'Pagina "' + H.pages[pg].name + '" terugzetten?', sub: pg === 0 ? 'De blokken op deze pagina worden vervangen door de standaardindeling.' : 'Alle blokken op deze pagina worden verwijderd.', ok: 'Ja, terugzetten',
       onSave: () => { H.w = pg === 0 ? homeDef().w : []; if (pg !== 0 && H.pages[pg].name === 'Kamers') H.pages[pg].auto = 'rooms'; packPages(H); hwSel = null; save(); render(); } }); },
     pgGo: d => goPage(+d.i, +d.i > pg ? 1 : -1),
