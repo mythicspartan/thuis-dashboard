@@ -490,7 +490,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.7';
+  var APP_VER = '2026-12-15.8';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -2037,7 +2037,7 @@
       sh.innerHTML = `<h3>✏️ Aanpassen</h3><div class="z">Pas het dashboard aan. Alles wordt op deze tablet bewaard (en zit in de back-up bij ⚙︎).</div>
         <div class="menu"><button class="btn" id="mEdit">${editMode ? '✅ Bewerkmodus uitzetten' : '✏️ Bewerkmodus: blokken op het startscherm verplaatsen, toevoegen en van formaat veranderen, tegels, kamers en radiatoren aanpassen'}</button>
         <button class="btn" id="mDev">➕ Apparaat toevoegen of terugzetten</button><button class="btn" id="mRoom">🏷️ Kamer toevoegen</button>
-        <button class="btn" id="mTabs">🗂️ Tabbladen: volgorde en zichtbaarheid</button><button class="btn" id="mSync">📅 Agenda koppelen / synchroniseren</button><button class="btn" id="mPers">👥 Personen in de agenda</button><button class="btn" id="mStyle">🎨 Stijl en achtergrond (thema, foto, lettertype…)</button><button class="btn" id="mKids">🧒 Kinderen: namen, icoon, toevoegen</button><button class="btn" id="mSaver">🖼️ Schermbeveiliging: klok met foto's</button><button class="btn" id="mNight">🌙 Nachtmodus en scherm</button><button class="btn" id="mBat">🔋 Batterijen bekijken</button></div>
+        <button class="btn" id="mTabs">🗂️ Tabbladen: volgorde en zichtbaarheid</button><button class="btn" id="mSync">📅 Agenda koppelen / synchroniseren</button><button class="btn" id="mPers">👥 Personen in de agenda</button><button class="btn" id="mStyle">🎨 Stijl en achtergrond (thema, foto, lettertype…)</button><button class="btn" id="mKids">🧒 Kinderen: namen, icoon, toevoegen</button><button class="btn" id="mAlerts">🔔 Meldingen bovenaan kiezen</button><button class="btn" id="mSaver">🖼️ Schermbeveiliging: klok met foto's</button><button class="btn" id="mNight">🌙 Nachtmodus en scherm</button><button class="btn" id="mBat">🔋 Batterijen bekijken</button></div>
         <div class="actions"><button class="btn primary" id="mClose">Klaar</button></div>`;
       $('mClose').onclick = () => $('ovForm').classList.remove('show');
       $('mEdit').onclick = () => { $('ovForm').classList.remove('show'); setEdit(!editMode); };
@@ -2045,7 +2045,7 @@
       $('mPers').onclick = () => acts.agPersons();
       $('mRoom').onclick = () => acts.roomAdd();
       $('mStyle').onclick = openStyle;
-      $('mNight').onclick = openNight; $('mSaver').onclick = openSaver; $('mBat').onclick = openBats;
+      $('mAlerts').onclick = openAlerts; $('mNight').onclick = openNight; $('mSaver').onclick = openSaver; $('mBat').onclick = openBats;
       $('mKids').onclick = () => { $('ovForm').classList.remove('show'); acts.goto({ tab: 'kids' }); if (!parent) acts.parent(); };
     };
     $('ovForm').classList.add('show'); draw();
@@ -2324,7 +2324,7 @@
     ss.forEach(s => { const w = `${sName(s)} (${dRoom(s)})`;
       if (s.water) A.push({ k: 'w' + s.id, lvl: 'bad', t: '💧 Waterlek: ' + w }); if (s.smoke) A.push({ k: 's' + s.id, lvl: 'bad', t: '🔥 Rook gedetecteerd: ' + w }); if (s.co) A.push({ k: 'c' + s.id, lvl: 'bad', t: '☠️ CO-alarm: ' + w }); });
     if (bellAt && now - bellAt < 5 * 60e3) A.push({ k: 'bell' + bellAt, lvl: 'info', t: `🔔 Er werd aangebeld om ${hm(bellAt)}. Tik voor het camerabeeld.`, act: 'bellOpen' });
-    const heat = new Set(climate.filter(c => !cOff(c) && c.cur != null && c.target > c.cur + 0.4).map(dRoom));
+    const heat = new Set(climate.filter(c => !cOff(c) && c.target > 5.5 && c.cur != null && c.target > c.cur + 0.4).map(dRoom));
     ss.filter(s => s.contact && heat.has(dRoom(s))).forEach(s => A.push({ k: 'h' + s.id, lvl: 'warn', t: `🪟 ${dRoom(s).toLowerCase().includes(sName(s).toLowerCase()) ? 'Raam of deur' : sName(s)} staat open in ${dRoom(s)} terwijl de verwarming daar aan staat`, act: 'goto', tab: 'klimaat' }));
     ss.filter(s => s.contact && !heat.has(dRoom(s)) && openSince[s.id] && now - openSince[s.id] > 15 * 60e3).forEach(s => { const mn = Math.round((now - openSince[s.id]) / 60e3);
       A.push({ k: 'o' + s.id, lvl: 'info', t: `🚪 ${sName(s)} (${dRoom(s)}) staat al ${mn >= 120 ? Math.round(mn / 60) + ' uur' : mn + ' min'} open` }); });
@@ -2332,7 +2332,22 @@
       if (on) A.push({ k: 'away', lvl: 'warn', t: `🏠 Iedereen is weg en er ${on === 1 ? 'staat nog 1 lamp of apparaat' : 'staan nog ' + on + ' lampen of apparaten'} aan. Tik om alles uit te zetten.`, act: 'allOffAway' }); }
     const low = bats.filter(b => b.low && !dOv(b.id).hide);
     if (low.length) A.push({ k: 'bat', lvl: 'info', t: `🔋 ${low.length} batterij${low.length > 1 ? 'en' : ''} bijna leeg: ${low.slice(0, 3).map(b => b.name).join(', ')}${low.length > 3 ? '…' : ''}`, act: 'batOpen' });
-    return A.filter(a => !(dismissed[a.k] > now));
+    const off = alOff();
+    return A.filter(a => !(dismissed[a.k] > now) && !off[alType(a.k)]);
+  }
+  /* welke meldingen wil je zien (lek, rook en CO staan altijd aan) */
+  const AL_TYPES = [['conn', '📡 Verbinding met Homey kwijt'], ['heat', '🪟 Raam of deur open terwijl de verwarming aan staat'], ['door', '🚪 Deur of raam staat al 15 minuten open'], ['away', '🏠 Iedereen weg en er staan nog lampen aan'], ['bat', '🔋 Batterijen bijna leeg'], ['bell', '🔔 Er werd aangebeld']];
+  const alOff = () => (S.alertsOff ||= { away: true });
+  const alType = k => k === 'conn' ? 'conn' : k === 'away' ? 'away' : k === 'bat' ? 'bat' : k.startsWith('bell') ? 'bell' : k[0] === 'h' ? 'heat' : k[0] === 'o' ? 'door' : 'safe';
+  function openAlerts() {
+    const sh = $('sheetForm'), off = alOff();
+    const draw = () => { sh.innerHTML = `<h3>🔔 Meldingen bovenaan</h3><div class="z">Kies welke meldingen je bovenaan het scherm wilt zien. Waterlek, rook en CO staan altijd aan.</div>
+      ${AL_TYPES.map(([k, l]) => `<label class="row" style="justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(var(--w),.08);cursor:pointer"><span>${l}</span><input type="checkbox" data-al="${k}" ${off[k] ? '' : 'checked'} style="width:24px;height:24px"></label>`).join('')}
+      <div class="help">Een radiator die op 5 °C (uit) staat telt niet als "verwarming aan".</div>
+      <div class="actions"><button class="btn primary" id="alOk">Klaar</button></div>`;
+      sh.querySelectorAll('[data-al]').forEach(c => c.onchange = () => { if (c.checked) delete off[c.dataset.al]; else off[c.dataset.al] = true; save(); render(); });
+      $('alOk').onclick = () => $('ovForm').classList.remove('show'); };
+    $('ovForm').classList.add('show'); draw();
   }
   function alertBar() {
     const A = alerts(); if (!A.length) return '';
