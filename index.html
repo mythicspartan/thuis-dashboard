@@ -290,6 +290,11 @@
   .bgpics{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.bgp{position:relative;width:110px;height:70px;border-radius:10px;background:center/cover rgba(var(--w),.08);cursor:pointer;outline:2px solid transparent}
   .bgp.sel{outline:3px solid var(--on)}.bgp button{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:0;min-height:0}
   .bgp.add{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;text-align:center;line-height:1.1;color:var(--muted)}.bgp.add small{font-size:11px}
+  .bg-perkament{background:radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(0,0,0,.55)),radial-gradient(40% 30% at 18% 22%,rgba(201,164,92,.10),transparent 70%),radial-gradient(35% 28% at 82% 72%,rgba(140,90,50,.12),transparent 70%),repeating-radial-gradient(circle at 30% 60%,rgba(245,230,200,.025) 0 2px,transparent 2px 7px),repeating-linear-gradient(0deg,rgba(245,230,200,.018) 0 1px,transparent 1px 4px)}
+  .bg-hout{background:radial-gradient(120% 90% at 50% 40%,transparent 50%,rgba(0,0,0,.5)),repeating-linear-gradient(90deg,rgba(0,0,0,.18) 0 2px,transparent 2px 180px),repeating-linear-gradient(90deg,rgba(201,139,90,.05) 0 1px,transparent 1px 9px,rgba(120,70,40,.06) 9px 11px,transparent 11px 23px)}
+  .bg-kaars{background:radial-gradient(45% 40% at 85% 95%,rgba(255,170,80,.22),transparent 70%),radial-gradient(30% 25% at 10% 10%,rgba(255,200,120,.08),transparent 70%),radial-gradient(130% 100% at 50% 50%,transparent 45%,rgba(0,0,0,.55));animation:flk 5s ease-in-out infinite alternate}
+  @keyframes flk{0%{opacity:.85}40%{opacity:1}70%{opacity:.9}100%{opacity:1}}
+  .bg-bladeren{background:radial-gradient(60px 26px at 8% 12%,rgba(110,140,80,.16),transparent 70%),radial-gradient(70px 30px at 92% 20%,rgba(90,120,70,.14),transparent 70%),radial-gradient(80px 32px at 15% 88%,rgba(150,110,60,.14),transparent 70%),radial-gradient(64px 28px at 88% 84%,rgba(110,140,80,.14),transparent 70%),radial-gradient(130% 100% at 50% 50%,transparent 50%,rgba(0,0,0,.5))}
   .bg-raster{background-image:linear-gradient(rgba(var(--w),.05) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--w),.05) 1px,transparent 1px);background-size:44px 44px}
   .cs-glas .card,.cs-glas .kpi,.cs-glas .clim{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(var(--w),.1)}
   .cs-effen .card,.cs-effen .kpi,.cs-effen .clim{background:rgba(var(--w),.14)}
@@ -493,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-15.13';
+  var APP_VER = '2026-12-16.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -558,9 +563,11 @@
     leisteen: ['Leisteen', { bg1: '#1f242d', bg2: '#2a303b', mid: '#232831', text: '#eceff4', muted: '#a3acbd', w: '255,255,255', hdr: 'rgba(31,36,45,.92)', navbg: 'rgba(55,63,78,.94)', sheet: '#2b313c', accent: '#88c0d0' }],
     mint: ['Mint (licht)', { bg1: '#eaf8f2', bg2: '#d7efe6', mid: '#e2f5ed', text: '#123026', muted: '#4f7566', w: '0,0,0', hdr: 'rgba(240,250,246,.93)', navbg: 'rgba(240,250,246,.96)', sheet: '#f6fcf9', accent: '#10a37f' }],
     hemel: ['Hemel (licht)', { bg1: '#e8f2ff', bg2: '#f4e9ff', mid: '#eef0ff', text: '#1a2140', muted: '#5b6590', w: '0,0,0', hdr: 'rgba(245,248,255,.93)', navbg: 'rgba(245,248,255,.96)', sheet: '#ffffff', accent: '#4f7cff' }],
+    academia: ['Dark academia 📚', { bg1: '#1c140e', bg2: '#2a1b12', mid: '#20160f', text: '#efe3cc', muted: '#b39d7e', w: '245,230,200', hdr: 'rgba(28,20,14,.93)', navbg: 'rgba(52,34,22,.95)', sheet: '#2a1d14', accent: '#c9a45c', font: 'boek', bg: 'perkament' }],
+    cottage: ['Dark cottage 🍄', { bg1: '#141a12', bg2: '#2a1f16', mid: '#18190f', text: '#ece6d4', muted: '#a8a588', w: '236,230,212', hdr: 'rgba(20,26,18,.93)', navbg: 'rgba(40,46,30,.95)', sheet: '#22261a', accent: '#c98b5a', font: 'boek', bg: 'hout' }],
     zand: ['Zand (licht)', { bg1: '#f6efe3', bg2: '#eadfcb', mid: '#f1e8d8', text: '#2b2418', muted: '#7a6c55', w: '0,0,0', hdr: 'rgba(250,244,232,.93)', navbg: 'rgba(250,244,232,.96)', sheet: '#fbf6ea', accent: '#d9822b' }],
   };
-  const BGS = [['verloop', 'Verloop'], ['effen', 'Effen'], ['aurora', 'Noorderlicht 🌌'], ['bokeh', 'Lichtjes'], ['sterren', 'Sterren ✨'], ['sneeuw', 'Sneeuw ❄️'], ['golven', 'Golven'], ['stippen', 'Stippen'], ['diagonaal', 'Strepen'], ['raster', 'Raster'], ['foto', "Eigen foto's 🖼️"]];
+  const BGS = [['verloop', 'Verloop'], ['effen', 'Effen'], ['perkament', 'Perkament 📜'], ['hout', 'Hout 🪵'], ['kaars', 'Kaarslicht 🕯️'], ['bladeren', 'Bladeren 🌿'], ['aurora', 'Noorderlicht 🌌'], ['bokeh', 'Lichtjes'], ['sterren', 'Sterren ✨'], ['sneeuw', 'Sneeuw ❄️'], ['golven', 'Golven'], ['stippen', 'Stippen'], ['diagonaal', 'Strepen'], ['raster', 'Raster'], ['foto', "Eigen foto's 🖼️"]];
   /* eigen thema: twee zelfgekozen kleuren, de rest wordt afgeleid */
   function customTheme(o) {
     const c1 = /^#[0-9a-f]{6}$/i.test(o.c1) ? o.c1 : '#1d2b4a', c2 = /^#[0-9a-f]{6}$/i.test(o.c2) ? o.c2 : '#3a1d3f';
@@ -581,12 +588,13 @@
       bg.style.backgroundImage = `linear-gradient(rgba(0,0,0,${d}),rgba(0,0,0,${d})),url("${p.data}")`; bg.style.filter = o.blur ? `blur(${o.blur}px)` : ''; bg.style.inset = o.blur ? `-${o.blur * 2}px` : ''; };
     show(); if (o.bgPic === 'wissel' && l.length > 1) bgT = setInterval(() => { bgIdx++; show(); }, (o.bgEvery || 15) * 60e3);
   }
-  const FONTS = { systeem: ['Standaard', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'], rond: ['Afgerond', '"Nunito","Varela Round","Trebuchet MS",ui-rounded,system-ui,sans-serif'], serif: ['Klassiek', 'Georgia,"Times New Roman",serif'], mono: ['Techniek', 'ui-monospace,"SF Mono",Menlo,Consolas,monospace'], hand: ['Speels', '"Comic Sans MS","Chalkboard SE","Segoe Print",cursive,system-ui'] };
+  const FONTS = { boek: ['Boek (EB Garamond)', '"EB Garamond",Georgia,"Noto Serif",serif'], systeem: ['Standaard', 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'], rond: ['Afgerond', '"Nunito","Varela Round","Trebuchet MS",ui-rounded,system-ui,sans-serif'], serif: ['Klassiek', 'Georgia,"Times New Roman",serif'], mono: ['Techniek', 'ui-monospace,"SF Mono",Menlo,Consolas,monospace'], hand: ['Speels', '"Comic Sans MS","Chalkboard SE","Segoe Print",cursive,system-ui'] };
   const RADII = { klein: ['Hoekig', '8px'], normaal: ['Normaal', '18px'], rond: ['Heel rond', '28px'] };
   function applyTheme() {
     const r = document.documentElement.style, o = S.ovr, th = o.theme === 'eigen' ? customTheme(o) : o.theme === 'auto' ? THEMES[autoDay() ? 'licht' : 'donker'][1] : (THEMES[o.theme] || THEMES.donker)[1];
     r.setProperty('--bg1', th.bg1); r.setProperty('--bg2', th.bg2); r.setProperty('--mid', th.mid); r.setProperty('--text', th.text); r.setProperty('--muted', th.muted);
     r.setProperty('--w', th.w); r.setProperty('--hdr', th.hdr); r.setProperty('--navbg', th.navbg); r.setProperty('--sheet', th.sheet);
+    if (o.font === 'boek' && !document.getElementById('gfBoek')) { const l = document.createElement('link'); l.id = 'gfBoek'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;600;700&display=swap'; document.head.appendChild(l); }
     r.setProperty('--font', (FONTS[o.font] || FONTS.systeem)[1]); r.setProperty('--radius', (RADII[o.radius] || RADII.normaal)[1]);
     const a = /^#[0-9a-f]{6}$/i.test(o.accent) ? o.accent : (th.accent || '');
     if (a) { const n = parseInt(a.slice(1), 16); r.setProperty('--on', a); r.setProperty('--on-text', (((n >> 16) & 255) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) > 150 ? '#1b1200' : '#fff'); }
@@ -621,7 +629,7 @@
       const set = (k, v) => { o[k] = v; save(); applyTheme(); draw(); };
       $('st_ok').onclick = () => $('ovForm').classList.remove('show');
       $('st_reset').onclick = () => { Object.assign(o, { theme: '', bg: '', accent: '', cards: '', edge: '', radius: '', font: '', scale: 100, dim: 40 }); save(); applyTheme(); draw(); };
-      sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { o.accent = ''; set('theme', b.dataset.th); });
+      sh.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { o.accent = ''; const t = (THEMES[b.dataset.th] || [])[1]; if (t && t.font) o.font = t.font; if (t && t.bg) o.bg = t.bg; set('theme', b.dataset.th); });
       sh.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { set('bg', b.dataset.bg); if (b.dataset.bg === 'foto') bgPhotos().then(draw); });
       sh.querySelectorAll('[data-c]').forEach(b => b.onclick = () => set('accent', b.dataset.c));
       sh.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => set('cards', b.dataset.cs));
