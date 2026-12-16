@@ -498,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-16.2';
+  var APP_VER = '2026-12-16.3';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -855,7 +855,7 @@
   /* ---- startscherm: widgets ---- */
   const HW_DEF = { music: '17a7a90f-8187-4378-9e97-4a8ac1b118f6', remote: '9c0cc339-8ac2-466e-bc9f-2517afedab17' };
   const HW_NAME = { music: /amazon\s*music/i, remote: /vind remote|zoek.*remote/i };
-  const HW_TYPES = { weather: ['🌤️', 'Weer'], agenda: ['📅', 'Mini-agenda'], energy: ['⚡', 'Energiestroom'], lights: ['💡', 'Lampen'], music: ['🎵', 'Muziek'], remote: ['🔔', 'Vind remote'], meal: ['🍽️', 'Vanavond eten'], afval: ['🗑️', 'Afval'], shop: ['🛒', 'Boodschappen'], favs: ['⭐', 'Favorieten'], clim: ['🌡️', 'Thermostaat'], climall: ['🔥', 'Alle thermostaten'], doors: ['🚪', 'Deuren en ramen'], room: ['🏠', 'Kamer'], people: ['👨‍👩‍👧', 'Wie is er thuis'], battery: ['🔋', 'Batterijen'], enday: ['📊', 'Verbruik vandaag/gisteren'], wxh: ['🌦️', 'Weer per uur'], cam: ['📷', 'Camera / deurbel'], intercom: ['📞', 'Bellen tussen Echo\'s'], kid: ['⭐', 'Kind'] };
+  const HW_TYPES = { weather: ['🌤️', 'Weer'], agenda: ['📅', 'Mini-agenda'], energy: ['⚡', 'Energiestroom'], lights: ['💡', 'Lampen'], music: ['🎵', 'Muziek'], remote: ['🔔', 'Vind remote'], meal: ['🍽️', 'Vanavond eten'], afval: ['🗑️', 'Afval'], shop: ['🛒', 'Boodschappen'], favs: ['⭐', 'Favorieten'], clim: ['🌡️', 'Thermostaat'], climall: ['🔥', 'Alle thermostaten'], doors: ['🚪', 'Deuren en ramen'], room: ['🏠', 'Kamer'], people: ['👨‍👩‍👧', 'Wie is er thuis'], battery: ['🔋', 'Batterijen'], enday: ['📊', 'Verbruik vandaag/gisteren'], wxh: ['🌦️', 'Weer per uur'], cam: ['📷', 'Camera / deurbel'], intercom: ['📢', 'Omroepen naar een Echo'], kid: ['⭐', 'Kind'] };
   const REF = 1200, SNAP = 10, MINW = 120, MINH = 90;           // vrije indeling: x/breedte in "referentiepixels" van een 1200 px brede canvas, y/hoogte in pixels
   const HW_PRE = { p: [590, 180], s: [290, 130], m: [590, 130], t: [290, 270], l: [590, 270], w: [1190, 130], x: [1190, 270] };
   const HW_SIZES = [['s', 'Klein'], ['m', 'Breed'], ['t', 'Hoog'], ['l', 'Groot'], ['w', 'Volle breedte'], ['x', 'Volle breedte, hoog']];
@@ -1021,8 +1021,8 @@
       case 'energy': return `<h3>⚡ Energie</h3>${enFlow()}${sz === 'x' || sz === 'w' ? enShare() : ''}`;
       case 'music': return playerWidget(sz);
       case 'remote': return btnWidget(w.t, sz);
-      case 'intercom': { const ec = speakers.filter(x => x.echo), fr = ec.find(x => x.id === (w.from || ECHO_WK)) || ec[0], to = w.to || 'Echo dot speelkamer';
-        return `<h3>📞 ${esc(w.label || 'Bel ' + to)}</h3><div class="muted" style="margin-bottom:8px">vanaf ${esc(fr ? fr.name : 'Echo')}</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="echoCall" data-wid="${w.id}" style="flex:1;min-height:48px;font-size:17px">📞 Bellen</button><button class="btn" data-act="echoCall" data-wid="${w.id}" data-hang="1" style="min-height:48px">Ophangen</button></div>`; }
+      case 'intercom': { const ec = speakers.filter(x => x.echo), to = ec.find(x => x.id === (w.toDev || ECHO_SK)) || ec[0], pre = (w.msgs && w.msgs.length ? w.msgs : ICM_DEF);
+        return `<h3>📢 Omroepen naar ${esc(to ? to.name : 'Echo')}</h3><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${pre.slice(0, sz === 's' ? 2 : 6).map((m, i) => `<button class="btn" data-act="echoSay" data-wid="${w.id}" data-i="${i}" style="min-height:44px">${esc(m)}</button>`).join('')}<button class="btn primary" data-act="echoSay" data-wid="${w.id}" style="min-height:44px">✏️ Eigen bericht</button></div>`; }
       case 'lights': { const ls = lights(), on = ls.filter(d => val(d, 'onoff')).length;
         return `<h3>💡 Lampen</h3>` + (!ls.length ? `<div class="muted">${cfg.ip ? 'Geen lampen geladen' : 'Stel eerst je Homey in (⚙︎)'}</div>` :
           `<div class="big">${on} van ${ls.length} aan</div>${on ? '<button class="btn sm" data-act="alloff">Alles uit</button>' : '<div class="muted">Alles uit 👍</div>'}`); }
@@ -1127,9 +1127,9 @@
       <label class="lb">Rand rond dit blok</label><div class="chips">${[['', 'Zoals ingesteld in Stijl'], ['geen', 'Geen rand'], ['dun', 'Dunne rand'], ['accent', 'Rand in accentkleur']].map(([k, l]) => `<button class="chip ${(w.bd || '') === k ? 'active' : ''}" data-bd="${k}">${l}</button>`).join('')}</div>
       ${w.t === 'weather' ? `<label class="lb" for="wxPl">Plaats</label><div class="row"><input id="wxPl" type="text" value="${esc(H.wx.name)}" autocomplete="off" style="flex:1"><button class="btn" id="wxGo">Zoek</button></div><div class="help" id="wxMsg">Nu: ${esc(H.wx.name)} (internet nodig om een plaats te zoeken)</div>` : ''}
       ${w.t === 'remote' ? `<label class="lb" for="hwFl">Flow die dit uitvoert</label><select id="hwFl"><option>Laden…</option></select><div class="help" id="hwMsg">De knop start deze flow op je Homey. De API-sleutel heeft hiervoor het recht om flows te starten nodig.</div>` : ''}
-      ${w.t === 'intercom' ? `<label class="lb" for="icFr">Welke Echo belt</label><select id="icFr">${speakers.filter(x => x.echo).map(x => `<option value="${esc(x.id)}" ${x.id === (w.from || ECHO_WK) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-        <label class="lb" for="icTo">Naar (naam zoals in de Alexa-app)</label><input id="icTo" type="text" value="${esc(w.to || 'Echo dot speelkamer')}">
-        <label class="lb" for="icCmd">Wat de Echo te horen krijgt</label><input id="icCmd" type="text" value="${esc(w.cmd || 'drop in op {naar}')}"><div class="help">{naar} wordt vervangen door de naam hierboven. Werkt het niet? Probeer "bel {naar}" of de naam zoals hij in de Alexa-app staat.</div>` : ''}
+      ${w.t === 'intercom' ? `<label class="lb" for="icTo">Naar welke Echo</label><select id="icTo">${speakers.filter(x => x.echo).map(x => `<option value="${esc(x.id)}" ${x.id === (w.toDev || ECHO_SK) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+        <label class="lb" for="icMs">Snelle berichten (één per regel)</label><textarea id="icMs" rows="4" style="width:100%;box-sizing:border-box;font:inherit">${esc((w.msgs && w.msgs.length ? w.msgs : ICM_DEF).join('\n'))}</textarea>
+        <div class="help">Een aankondiging is eenrichtingsverkeer: Alexa laat geen Drop In of oproep starten via Homey. Staat 'Niet storen' aan op die Echo, dan blijft het stil.</div>` : ''}
       ${w.t === 'clim' ? `<label class="lb" for="hwCl">Welke thermostaat</label><select id="hwCl">${climate.map(c => `<option value="${esc(c.id)}" ${c.id === w.c ? 'selected' : ''}>${esc(dName(c))}</option>`).join('')}</select>` : ''}
       ${w.t === 'cam' ? `<label class="lb" for="cmSel">Camera</label><select id="cmSel">${cams.map(c => `<option value="${esc(c.id)}" ${c.id === (w.c || (cams.find(x => x.url) || {}).id) ? 'selected' : ''}>${esc(c.name)}${c.url ? '' : ' (geen beeld via Homey)'}</option>`).join('') || '<option>Geen camera gevonden</option>'}</select>
         <label class="lb" for="cmBell">Aanbellen herkennen aan</label><select id="cmBell"><option value="">Geen melding</option>${Object.values(sensors).filter(s => s.motion != null || s.contact != null).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(s => `<option value="${esc(s.id)}" ${s.id === bellId() ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
@@ -1144,7 +1144,7 @@
     $('hwOk').onclick = () => $('ovForm').classList.remove('show');
     sh.querySelectorAll('[data-bd]').forEach(b => b.onclick = () => { if (b.dataset.bd) w.bd = b.dataset.bd; else delete w.bd; save(); render(); sh.querySelectorAll('[data-bd]').forEach(x => x.classList.toggle('active', x === b)); });
     if ($('hwCl')) $('hwCl').onchange = () => { w.c = $('hwCl').value; save(); render(); };
-    if ($('icFr')) { $('icFr').onchange = () => { w.from = $('icFr').value; save(); render(); }; $('icTo').onchange = () => { w.to = $('icTo').value.trim(); save(); render(); }; $('icCmd').onchange = () => { w.cmd = $('icCmd').value.trim(); save(); }; }
+    if ($('icTo')) { $('icTo').onchange = () => { w.toDev = $('icTo').value; save(); render(); }; $('icMs').onchange = () => { w.msgs = $('icMs').value.split('\n').map(x => x.trim()).filter(Boolean); save(); render(); }; }
     if ($('hwPg')) $('hwPg').onchange = () => { const to = H.pages[+$('hwPg').value]; if (!to || to === H.pages[pg]) return; H.w = H.w.filter(x => x !== w); Object.assign(w, firstFree(to.w, w.w, w.h)); to.w.push(w); hwSel = null; save(); $('ovForm').classList.remove('show'); render(); toast('Verplaatst naar ' + to.name); };
     if ($('cmSel')) $('cmSel').onchange = () => { w.c = H.cam = $('cmSel').value; save(); render(); };
     if ($('cmBell')) $('cmBell').onchange = () => { H.bell = $('cmBell').value; bellPrev = null; save(); };
@@ -1198,14 +1198,14 @@
     } catch (e) { toast('Mislukt' + (e.status ? ' (fout ' + e.status + ')' : ' (Homey niet bereikbaar)'), 5000); }
   }
   /* Echo laat een opdracht uitvoeren (bellen/drop in) via Logic-variabele ECHO_CMD en de flow 'Dashboard – Echo-opdracht' */
-  const ECHO_WK = 'd6610caa-f217-4d27-8a25-0ffe57584979';
-  async function echoCmd(dev, cmd, label) {
+  const ECHO_WK = 'd6610caa-f217-4d27-8a25-0ffe57584979', ECHO_SK = '2bd49c04-032f-4e57-a634-31c565e044fd', ICM_DEF = ['Eten is klaar! 🍽️', 'Kom eens naar beneden', 'Tijd om te slapen 🌙'];
+  async function echoCmd(dev, cmd, label, say) {
     toast(label + '…', 4000);
     try {
       let id = S.echoVar; if (!id) { const vs = await api('/manager/logic/variable/'); const v = Object.values(vs || {}).find(x => x.name === 'ECHO_CMD'); if (v) { id = S.echoVar = v.id; save(); } }
       if (!id) return toast('Variabele ECHO_CMD niet gevonden op je Homey', 5000);
-      const res = await mpSend(id, { dev, cmd, n: Date.now() });
-      toast(!res ? 'Verzoek niet doorgegeven (rechten op Logic?)' : res.pending ? 'De flow op Homey reageert niet' : res.ok ? label + ': doorgegeven aan Alexa' : 'Alexa kon het niet' + (res.msg ? ': ' + res.msg : ''), 5000);
+      const res = await mpSend(id, say ? { dev, say, n: Date.now() } : { dev, cmd, n: Date.now() });
+      toast(!res ? 'Verzoek niet doorgegeven (rechten op Logic?)' : res.pending ? 'De flow op Homey reageert niet' : res.ok ? label + (say ? ': omgeroepen' : ': doorgegeven aan Alexa') : 'Alexa kon het niet' + (res.msg ? ': ' + res.msg : ''), 5000);
     } catch (e) { toast('Mislukt' + (e.status ? ' (fout ' + e.status + ')' : ' (Homey niet bereikbaar)'), 5000); }
   }
   async function mpSend(id, req) {
@@ -2137,9 +2137,10 @@
       form({ title: `${r.e} ${r.t}`, sub: `${k.name} geeft ${r.c} ★ uit (je hebt er ${k.points}).`, ok: 'Ja, inwisselen', onSave: () => { k.points -= r.c; const dn = k.done[today()] || {};
         k.lock = { day: today(), ids: [...new Set([...kidLocked(k), ...k.tasks.filter(t => dn[t.id]).map(t => t.id)])] }; save(); render(); toast('Veel plezier, ' + k.name + '! 🎉'); } });
     },
-    echoCall: d => { const w = home().w.find(x => x.id === d.wid); if (!w) return; const to = w.to || 'Echo dot speelkamer', dev = w.from || ECHO_WK;
-      if (d.hang) return echoCmd(dev, 'ophangen', 'Ophangen');
-      echoCmd(dev, (w.cmd || 'drop in op {naar}').replace('{naar}', to), 'Bellen naar ' + to); },
+    echoSay: d => { const w = home().w.find(x => x.id === d.wid); if (!w) return; const to = w.toDev || ECHO_SK, pre = (w.msgs && w.msgs.length ? w.msgs : ICM_DEF), nm = (speakers.find(x => x.id === to) || {}).name || 'Echo';
+      const go = t => { t = String(t || '').trim(); if (!t) return; echoCmd(to, null, '📢 ' + nm, t); };
+      if (d.i != null) return go(pre[+d.i].replace(/\p{Extended_Pictographic}/gu, ''));
+      form({ title: '📢 Omroepen naar ' + nm, fields: [{ k: 't', label: 'Wat moet de Echo zeggen?' }], ok: 'Omroepen', onSave: v => go(v.t) }); },
     taskUnlock: d => { const k = find(S.kids, d.k); if (!parent) return; delete k.lock; save(); render(); toast('Taakjes vrijgegeven'); },
     taskMv: d => { const k = find(S.kids, d.k), a = k.tasks, i = a.findIndex(x => x.id === d.i), j = i + +d.d; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
     rewMv: d => { const k = find(S.kids, d.k), a = k.rewards, i = a.findIndex(x => x.id === d.i), j = i + +d.d; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; save(); render(); },
