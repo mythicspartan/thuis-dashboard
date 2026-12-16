@@ -498,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-16.3';
+  var APP_VER = '2026-12-16.4';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1132,7 +1132,7 @@
         <div class="help">Een aankondiging is eenrichtingsverkeer: Alexa laat geen Drop In of oproep starten via Homey. Staat 'Niet storen' aan op die Echo, dan blijft het stil.</div>` : ''}
       ${w.t === 'clim' ? `<label class="lb" for="hwCl">Welke thermostaat</label><select id="hwCl">${climate.map(c => `<option value="${esc(c.id)}" ${c.id === w.c ? 'selected' : ''}>${esc(dName(c))}</option>`).join('')}</select>` : ''}
       ${w.t === 'cam' ? `<label class="lb" for="cmSel">Camera</label><select id="cmSel">${cams.map(c => `<option value="${esc(c.id)}" ${c.id === (w.c || (cams.find(x => x.url) || {}).id) ? 'selected' : ''}>${esc(c.name)}${c.url ? '' : ' (geen beeld via Homey)'}</option>`).join('') || '<option>Geen camera gevonden</option>'}</select>
-        <label class="lb" for="cmBell">Aanbellen herkennen aan</label><select id="cmBell"><option value="">Geen melding</option>${Object.values(sensors).filter(s => s.motion != null || s.contact != null).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(s => `<option value="${esc(s.id)}" ${s.id === bellId() ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+        <label class="lb" for="cmBell">Aanbellen herkennen aan</label><select id="cmBell"><option value="">Geen melding</option>${Object.values(sensors).filter(s => (s.motion != null || s.contact != null) && !bellMotionOnly(s)).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(s => `<option value="${esc(s.id)}" ${s.id === bellId() ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
         <div class="help">Springt deze sensor aan, dan verschijnt het camerabeeld groot op het scherm (2 minuten), ook als het scherm op zwart staat.</div>` : ''}
       ${w.t === 'room' ? `<label class="lb" for="rmZ">Kamer</label><select id="rmZ">${[...new Set([w.z, ...roomsWithStuff()])].map(r => `<option ${r === w.z ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
         <label class="lb">Icoon</label><button class="btn icbtn" id="rmIc">${w.icon ? icoH(w.icon) : '🏠'}</button>
@@ -2458,7 +2458,10 @@
     if (!c) return `<h3>📷 Camera</h3><div class="muted">${cams.length ? 'Je camera’s (' + esc(cams.map(x => x.name).join(', ')) + ') geven via Homey geen beeld door. Je krijgt wel een melding als er wordt aangebeld.' : online ? 'Geen camera gevonden in Homey' : 'Wacht op verbinding met Homey…'}</div>`;
     return `<h3>📷 ${esc(c.name)}</h3>${camImg(c)}`;
   }
-  function bellId() { const H = home(); if (H.bell !== undefined) return H.bell || null; const s = Object.values(sensors).find(x => /deurbel|doorbell/i.test(x.name) && x.motion != null); return s ? s.id : null; }
+  /* aanbellen = het belsignaal ('ring ring deurbel'), niet de bewegingsmelder van de deurbelcamera (class doorbell, alarm_motion) */
+  const bellMotionOnly = x => x && (x.class === 'doorbell' || /repeater/i.test(x.name || ''));
+  function bellId() { const H = home(); if (H.bell !== undefined && !(H.bell && bellMotionOnly(sensors[H.bell]))) return H.bell || null;
+    const all = Object.values(sensors).filter(x => x.motion != null && !bellMotionOnly(x)), s = all.find(x => /ring/i.test(x.name)) || all.find(x => /deurbel|doorbell/i.test(x.name)); return s ? s.id : null; }
   let bellPrev = null;
   function bellCheck() {
     const id = bellId(), s = id && sensors[id], v = !!(s && (s.motion ?? s.contact));
