@@ -1,0 +1,9 @@
+{
+  "name": "thuis-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Thuis-dashboard met een Claude-spraakassistent",
+  "type": "module",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

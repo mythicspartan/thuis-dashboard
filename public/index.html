@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude – spraakassistent</title>
+<style>
+  :root { --bg:#14110f; --fg:#f3ece4; --muted:#9a8f85; --accent:#d97757; --card:#1f1a17; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; }
+  header { padding:16px 20px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #2c2622; }
+  h1 { font-size:1.1rem; margin:0; }
+  label { color:var(--muted); font-size:.85rem; display:flex; gap:6px; align-items:center; }
+  #log { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:10px; max-width:720px; width:100%; margin:0 auto; }
+  .msg { padding:10px 14px; border-radius:14px; max-width:85%; background:var(--card); }
+  .msg.user { align-self:flex-end; background:#3a2a22; }
+  .msg.err { color:#ff8a80; }
+  footer { padding:20px; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #mic { width:84px; height:84px; border-radius:50%; border:0; background:var(--accent); color:#fff; font-size:34px; cursor:pointer; transition:transform .15s; }
+  #mic:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+  #mic.listening { animation:pulse 1.2s infinite; }
+  #mic.thinking { background:#6b5b52; }
+  #mic.speaking { background:#4f8a6b; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 #d9775788} 100%{box-shadow:0 0 0 24px #d9775700} }
+  #status { color:var(--muted); min-height:1.5em; }
+  form { display:flex; gap:8px; width:100%; max-width:720px; }
+  input[type=text] { flex:1; padding:10px 14px; border-radius:10px; border:1px solid #3a322c; background:var(--card); color:var(--fg); font:inherit; }
+  button.small { padding:10px 16px; border-radius:10px; border:0; background:#3a322c; color:var(--fg); cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Claude · spraakassistent</h1>
+  <label><input type="checkbox" id="wake"> Alleen na “Hey Claude”</label>
+</header>
+<main id="log" aria-live="polite"></main>
+<footer>
+  <button id="mic" aria-label="Spreek met Claude" title="Klik (of spatiebalk) om te praten">🎤</button>
+  <div id="status">Klik op de microfoon en praat.</div>
+  <form id="form"><input type="text" id="text" placeholder="…of typ hier" autocomplete="off"><button class="small">Stuur</button></form>
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $("log"), mic = $("mic"), statusEl = $("status"), wake = $("wake");
+const history = [];
+let state = "idle", rec = null, voice = null;
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) statusEl.textContent = "Spraakherkenning niet ondersteund in deze browser (gebruik Chrome of Edge). Typen werkt wel.";
+
+function setState(s, text) {
+  state = s;
+  mic.className = s === "idle" ? "" : s;
+  statusEl.textContent = text ?? { idle: "Klik op de microfoon en praat.", listening: "Ik luister…", thinking: "Ik denk na…", speaking: "Ik praat… (klik om te stoppen)" }[s];
+}
+function add(role, text, cls = "") {
+  const d = document.createElement("div");
+  d.className = `msg ${role} ${cls}`; d.textContent = text;
+  log.append(d); log.scrollTop = log.scrollHeight;
+}
+function pickVoice() {
+  const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("nl"));
+  voice = vs.find((v) => /natural|google|online/i.test(v.name)) || vs[0] || null;
+}
+speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+
+function speak(text) {
+  return new Promise((done) => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "nl-NL"; if (voice) u.voice = voice;
+    u.onend = u.onerror = done;
+    setState("speaking"); speechSynthesis.speak(u);
+  });
+}
+
+async function ask(text) {
+  add("user", text); history.push({ role: "user", content: text });
+  setState("thinking");
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: history }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    history.push({ role: "assistant", content: data.reply });
+    add("assistant", data.reply);
+    await speak(data.reply);
+  } catch (e) {
+    history.pop();
+    add("assistant", `Fout: ${e.message}`, "err");
+  }
+  setState("idle");
+}
+
+function listen() {
+  if (!SR) return;
+  rec = new SR(); rec.lang = "nl-NL"; rec.interimResults = true; rec.continuous = false;
+  let finalText = "";
+  rec.onresult = (e) => {
+    const t = [...e.results].map((r) => r[0].transcript).join("");
+    finalText = t; statusEl.textContent = `“${t}”`;
+  };
+  rec.onerror = (e) => { if (e.error !== "no-speech" && e.error !== "aborted") setState("idle", `Microfoon-fout: ${e.error}`); };
+  rec.onend = () => {
+    if (state !== "listening") return;
+    let t = finalText.trim();
+    if (wake.checked) {
+      const m = t.match(/^(hey|hé|hoi|hallo)\s+(claude|cloud|klaud)\b[,.!]?\s*/i);
+      if (!m) { t = ""; } else t = t.slice(m[0].length);
+    }
+    if (t) ask(t); else if (wake.checked) setTimeout(listen, 200); else setState("idle");
+  };
+  setState("listening"); rec.start();
+}
+
+mic.onclick = () => {
+  if (state === "speaking") { speechSynthesis.cancel(); return; }
+  if (state === "listening") { rec.stop(); return; }
+  if (state === "idle") listen();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && document.activeElement.tagName !== "INPUT" && document.activeElement !== mic) { e.preventDefault(); mic.click(); }
+});
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  const t = $("text").value.trim(); $("text").value = "";
+  if (t && state === "idle") ask(t);
+};
+</script>
+</body>
+</html>
