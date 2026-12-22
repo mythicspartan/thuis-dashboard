@@ -498,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-16.4';
+  var APP_VER = '2026-12-22.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1406,7 +1406,7 @@
   }
   async function shopPull() {
     if (!shopOn() || shopBusy) return; shopBusy = true;
-    const before = JSON.stringify(S.shop), stB = JSON.stringify(shopSt);
+    const before = JSON.stringify(S.shop), stB = JSON.stringify([shopSt, fwTxt()]);
     try {
       if (!(await shopIdsGet())) { shopSt.err = 'novar'; return; }
       const v = await api('/manager/logic/variable/' + shopIds.list);
@@ -1414,6 +1414,7 @@
       if (!o || !Array.isArray(o.items)) { shopSt.err = 'wait'; return; }
       shopMerge(o); shopSt = { ts: o.ts || Date.now(), err: o.login ? 'login' : o.err ? 'homey' : '', msg: o.login || o.err || '', src: o.src || 'alexa' };
       if ((S.shopQ || []).length && Date.now() - shopSentAt > 45000) shopSend();
+      if (o.src === 'bring') await fwPull();
     } catch (e) {
       if (e && e.status === 404) { shopIds = {}; LS.set('shopIds', shopIds); }
       shopSt.err = e && (e.status === 401 || e.status === 403) ? 'scope' : 'net';
@@ -1421,8 +1422,50 @@
       shopBusy = false; LS.set('shopSt', shopSt);
       const ch = before !== JSON.stringify(S.shop);
       if (ch) save();
-      if ((ch || stB !== JSON.stringify(shopSt)) && (cfg.tab === 'boodschappen' || cfg.tab === 'start') && !document.querySelector('.overlay.show') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render();
+      if ((ch || stB !== JSON.stringify([shopSt, fwTxt()])) && (cfg.tab === 'boodschappen' || cfg.tab === 'start') && !document.querySelector('.overlay.show') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render();
     }
+  }
+  /* ---- FamilyWall: loopt naast Bring! ----
+     Eigen Logic-variabelen: FAMILYWALL_REQ (aanmelden, lijst kiezen, loskoppelen) en FAMILYWALL (status). Flow "Dashboard – FamilyWall
+     naast Bring! synchroniseren" houdt de FamilyWall-lijst gelijk met Bring!; het dashboard zelf blijft via Bring! werken. */
+  let fwIds = null, fwSt = LS.get('fwSt', null), fwWait = 0;
+  async function fwPull() {
+    try {
+      if (!fwIds) {
+        const vs = await api('/manager/logic/variable/'), arr = Array.isArray(vs) ? vs : Object.values(vs || {});
+        const q = arr.find(v => v.name === 'FAMILYWALL_REQ'), b = arr.find(v => v.name === 'FAMILYWALL');
+        if (!q || !b) return; fwIds = { req: q.id, st: b.id };
+      }
+      const v = await api('/manager/logic/variable/' + fwIds.st), o = JSON.parse((v && v.value) || '{}');
+      if (fwWait && (o.r || 0) >= fwWait) { fwWait = 0; toast(o.login ? 'FamilyWall: ' + o.login : o.on ? 'FamilyWall is gekoppeld' : 'FamilyWall is losgekoppeld'); }
+      fwSt = o; LS.set('fwSt', o);
+    } catch (e) { if (e && e.status === 404) fwIds = null; }
+  }
+  async function fwSend(o) {
+    if (!fwIds) await fwPull();
+    if (!fwIds) { toast('FamilyWall-koppeling niet gevonden op je Homey'); return; }
+    const n = Date.now();
+    // één keer versturen en niet teruglezen (zoals setVar doet): Homey wist het verzoek meteen, want er kan een wachtwoord in staan
+    try { await api('/manager/logic/variable/' + fwIds.req, { method: 'PUT', body: JSON.stringify({ variable: { value: JSON.stringify(Object.assign({ n }, o)) } }) }); } catch { toast('Versturen naar Homey mislukt'); return; }
+    fwWait = n; toast('Even geduld, FamilyWall wordt bijgewerkt…');
+    [6000, 12000, 25000, 45000].forEach(t => setTimeout(async () => { await fwPull(); if (cfg.tab === 'boodschappen' && !document.querySelector('.overlay.show') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(); }, t));
+  }
+  const fwTxt = () => !fwSt || (!fwSt.on && !fwSt.login) ? '' : fwSt.login || fwSt.err ? ' · ⚠️ FamilyWall: ' + (fwSt.login || fwSt.err) : ' en FamilyWall';
+  async function openFwInfo() {
+    await fwPull(); const f = fwSt || {}, ls = f.lists || [];
+    form({ title: 'FamilyWall-boodschappenlijst',
+      sub: 'FamilyWall loopt naast Bring!: beide lijsten worden samengevoegd en daarna elke minuut gelijk gehouden. Vul je FamilyWall-e-mailadres en wachtwoord in. Je Homey meldt zich één keer aan en bewaart alleen een sleutel, niet je wachtwoord.'
+        + (f.on ? ` Nu gekoppeld, ${f.n || 0} artikelen gelijk.` : '') + (f.login || f.err ? ' Laatste melding: ' + (f.login || f.err) : ''),
+      fields: [...(f.on && ls.length > 1 ? [{ k: 'list', label: 'Lijst in FamilyWall', type: 'select', value: f.list || '', options: ls.map(l => [l.id, l.name]) }] : []),
+        { k: 'em', label: 'FamilyWall e-mailadres' + (f.on ? ' (alleen om opnieuw aan te melden)' : ''), type: 'email', value: '' },
+        { k: 'pw', label: 'FamilyWall wachtwoord', type: 'password', value: '' }],
+      ok: f.on ? 'Opslaan' : 'Koppelen', deleteLabel: 'Loskoppelen', onDelete: f.on ? () => fwSend({ o: 'off' }) : undefined,
+      onSave: v => {
+        if (v.em && v.pw) fwSend({ o: 'login', e: v.em, p: v.pw });
+        else if (v.list && v.list !== f.list) fwSend({ o: 'list', v: v.list });
+        else if (!f.on) toast('Vul je e-mailadres en wachtwoord in');
+      }
+    });
   }
   function shopBar() {
     if (!cfg.ip || !cfg.key) return '';
@@ -1434,8 +1477,8 @@
       : e === 'wait' ? '⏳ Even wachten op de eerste lijst van je Homey…'
       : e === 'homey' ? '⚠️ Homey meldde een fout: ' + (shopSt.msg || '')
       : e === 'login' ? '⚠️ Bring!: ' + (shopSt.msg || 'aanmelden mislukt')
-      : `📱 Gekoppeld met ${shopSt.src === 'bring' ? 'Bring!' : 'je Alexa-boodschappenlijst'}${shopSt.ts ? ' · bijgewerkt ' + new Date(shopSt.ts).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : ''}`;
-    return `<div class="shopbar"><span>${esc(txt)}${q ? ` · ${q} wijziging${q > 1 ? 'en' : ''} onderweg` : ''}</span><button class="btn sm" data-act="shopInfo">ℹ︎ Telefoon</button></div>`;
+      : `📱 Gekoppeld met ${shopSt.src === 'bring' ? 'Bring!' + fwTxt() : 'je Alexa-boodschappenlijst'}${shopSt.ts ? ' · bijgewerkt ' + new Date(shopSt.ts).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : ''}`;
+    return `<div class="shopbar"><span>${esc(txt)}${q ? ` · ${q} wijziging${q > 1 ? 'en' : ''} onderweg` : ''}</span>${shopSt.src === 'bring' ? '<button class="btn sm" data-act="fwInfo">FamilyWall</button>' : ''}<button class="btn sm" data-act="shopInfo">ℹ︎ Telefoon</button></div>`;
   }
   async function shopLogin(e, p) {
     try {
@@ -2251,7 +2294,7 @@
     shopDel: d => { const i = find(S.shop, d.id); S.shop = S.shop.filter(x => x.id !== d.id);
       if (i && !i.done) { if (S.shopQ && !i.aid) S.shopQ = S.shopQ.filter(q => !(q.o === 'add' && nrm(q.t) === nrm(i.t))); shopQ({ o: 'del', id: i.aid, t: i.t }); }
       save(); render(); },
-    shopInfo: () => openShopInfo(),
+    shopInfo: () => openShopInfo(), fwInfo: () => openFwInfo(),
     shopClear: () => { S.shop = S.shop.filter(i => !i.done); save(); render(); },
 
     week: d => { weekOff = d.d === '0' ? 0 : weekOff + parseInt(d.d); render(); },
