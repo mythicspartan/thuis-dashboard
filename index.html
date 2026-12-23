@@ -498,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-22.3';
+  var APP_VER = '2026-12-23.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1461,7 +1461,7 @@
   async function openFwInfo() {
     await fwPull(); const f = fwSt || {}, ls = f.lists || [];
     form({ title: 'FamilyWall-boodschappenlijst',
-      sub: 'FamilyWall loopt naast Bring!: beide lijsten worden samengevoegd en daarna elke minuut gelijk gehouden. Vul je FamilyWall-e-mailadres en wachtwoord in. Je Homey meldt zich één keer aan en bewaart alleen een sleutel, niet je wachtwoord.'
+      sub: 'FamilyWall loopt naast Bring!: beide lijsten worden samengevoegd en daarna elke minuut gelijk gehouden. Vul je FamilyWall-e-mailadres en wachtwoord in. Je Homey bewaart je wachtwoord om aangemeld te blijven; met Loskoppelen wordt het gewist.'
         + (f.on ? ` Nu gekoppeld, ${f.n || 0} artikelen gelijk.` : '') + (f.login || f.err ? ' Laatste melding: ' + (f.login || f.err) : '') + ` (dashboardversie ${APP_VER})`,
       fields: [...(f.on && ls.length > 1 ? [{ k: 'list', label: 'Lijst in FamilyWall', type: 'select', value: f.list || '', options: ls.map(l => [l.id, l.name]) }] : []),
         { k: 'em', label: 'FamilyWall e-mailadres' + (f.on ? ' (alleen om opnieuw aan te melden)' : ''), type: 'email', value: '' },
