@@ -498,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-23.1';
+  var APP_VER = '2026-12-26.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1438,11 +1438,11 @@
         if (!q || !b) return; fwIds = { req: q.id, st: b.id };
       }
       const v = await api('/manager/logic/variable/' + fwIds.st), o = JSON.parse((v && v.value) || '{}');
-      if (fwWait && (o.r || 0) >= fwWait) { fwWait = 0; fwNote = ''; toast(o.login ? 'FamilyWall: ' + o.login : o.on ? 'FamilyWall is gekoppeld' : 'FamilyWall is losgekoppeld'); }
+      if (fwWait && (o.r || 0) >= fwWait) { fwWait = 0; fwNote = ''; toast(o.login ? 'FamilyWall: ' + o.login : o.on ? 'Aangemeld bij FamilyWall' : 'FamilyWall is losgekoppeld'); }
       fwSt = o; LS.set('fwSt', o);
     } catch (e) { if (e && e.status === 404) fwIds = null; }
   }
-  async function fwSend(o) {
+  async function fwSend(o, quiet) {
     if (!fwIds) await fwPull();
     if (!fwIds) { fwSay('⚠️ FamilyWall-koppeling niet gevonden op je Homey'); return; }
     const n = Date.now(); let why = 'geen bevestiging'; fwSay('⏳ FamilyWall: versturen naar je Homey…');
@@ -1454,25 +1454,42 @@
       try { const v = await api('/manager/logic/variable/' + fwIds.req); if (JSON.parse(v.value).n === n) { sent = true; break; } } catch {}
     }
     if (!sent) { fwSay('⚠️ FamilyWall: versturen naar je Homey mislukt (' + why + ')'); return; }
+    if (quiet) return n;
     fwWait = n; fwSay('⏳ FamilyWall: ontvangen door je Homey, even geduld…');
     [6000, 12000, 25000, 45000].forEach(t => setTimeout(async () => { await fwPull(); if (t === 45000 && fwWait === n) { fwWait = 0; fwNote = '⚠️ FamilyWall: je Homey heeft nog niet geantwoord'; } if (cfg.tab === 'boodschappen' && !document.querySelector('.overlay.show') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(); }, t));
   }
-  const fwTxt = () => fwNote ? ' · ' + fwNote : !fwSt || (!fwSt.on && !fwSt.login) ? '' : fwSt.login || fwSt.err ? ' · ⚠️ FamilyWall: ' + (fwSt.login || fwSt.err) : ' en FamilyWall';
+  const fwTxt = () => fwNote ? ' · ' + fwNote : !fwSt || (!fwSt.on && !fwSt.login) ? '' : fwSt.login || fwSt.err ? ' · ⚠️ FamilyWall: ' + (fwSt.login || fwSt.err) : fwSt.wait ? ' · FamilyWall: aangemeld, de lijst volgt nog' : ' en FamilyWall';
+  /* Aanmelden gebeurt op de pagina van FamilyWall zelf (OAuth met PKCE). Daarna komt de tablet hier terug met een code,
+     die je Homey omruilt voor een toegangssleutel. Het wachtwoord komt nooit op het dashboard of op de Homey. */
+  const fwUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function fwLogin() {
+    if (location.protocol !== 'https:' || !window.crypto || !crypto.subtle) { fwSay('⚠️ FamilyWall: aanmelden kan alleen op de website van het dashboard'); return; }
+    const n = await fwSend({ o: 'start', u: fwUrl() }, true); if (!n) return;
+    for (let i = 0; i < 20 && !(fwSt && fwSt.r >= n); i++) { await new Promise(r => setTimeout(r, 1500)); await fwPull(); }
+    if (!fwSt || !(fwSt.r >= n)) { fwSay('⚠️ FamilyWall: je Homey heeft nog niet geantwoord'); return; }
+    if (!fwSt.cid || fwSt.err) { fwSay('⚠️ FamilyWall: ' + (fwSt.err || 'aanmelden kan nu niet')); return; }
+    const v = b64u(crypto.getRandomValues(new Uint8Array(32))), st = b64u(crypto.getRandomValues(new Uint8Array(16)));
+    LS.set('fwAuth', { v, st, at: Date.now() });
+    const q = { response_type: 'code', client_id: fwSt.cid, redirect_uri: fwUrl(), scope: 'familywall', state: st, code_challenge_method: 'S256', resource: 'https://mcp.familywall.com/mcp',
+      code_challenge: b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))) };
+    location.href = 'https://mcp.familywall.com/authorize?' + new URLSearchParams(q);
+  }
+  async function fwReturn() {
+    const q = new URLSearchParams(location.search), st = q.get('state'); if (!st || !(q.get('code') || q.get('error'))) return;
+    const a = LS.get('fwAuth', null); history.replaceState(null, '', location.pathname + location.hash); LS.set('fwAuth', null);
+    cfg.tab = 'boodschappen'; LS.set('tab', cfg.tab);
+    if (!a || a.st !== st || Date.now() - a.at > 20 * 60e3) { fwSay('⚠️ FamilyWall: deze aanmelding is verlopen, probeer het opnieuw'); return; }
+    if (q.get('error')) { fwSay('⚠️ FamilyWall: aanmelden is niet gelukt (' + (q.get('error_description') || q.get('error')).slice(0, 80) + ')'); return; }
+    fwSend({ o: 'code', c: q.get('code'), v: a.v });
+  }
   async function openFwInfo() {
-    await fwPull(); const f = fwSt || {}, ls = f.lists || [];
+    await fwPull(); const f = fwSt || {};
     form({ title: 'FamilyWall-boodschappenlijst',
-      sub: 'FamilyWall loopt naast Bring!: beide lijsten worden samengevoegd en daarna elke minuut gelijk gehouden. Vul je FamilyWall-e-mailadres en wachtwoord in. Je Homey bewaart je wachtwoord om aangemeld te blijven; met Loskoppelen wordt het gewist.'
-        + (f.on ? ` Nu gekoppeld, ${f.n || 0} artikelen gelijk.` : '') + (f.login || f.err ? ' Laatste melding: ' + (f.login || f.err) : '') + ` (dashboardversie ${APP_VER})`,
-      fields: [...(f.on && ls.length > 1 ? [{ k: 'list', label: 'Lijst in FamilyWall', type: 'select', value: f.list || '', options: ls.map(l => [l.id, l.name]) }] : []),
-        { k: 'em', label: 'FamilyWall e-mailadres' + (f.on ? ' (alleen om opnieuw aan te melden)' : ''), type: 'email', value: '' },
-        { k: 'pw', label: 'FamilyWall wachtwoord', type: 'password', value: '' }],
-      ok: f.on ? 'Opslaan' : 'Koppelen', deleteLabel: 'Loskoppelen', onDelete: f.on ? () => fwSend({ o: 'off' }) : undefined,
-      onSave: v => {
-        if (v.em && v.pw) fwSend({ o: 'login', e: v.em, p: v.pw });
-        else if (v.list && v.list !== f.list) fwSend({ o: 'list', v: v.list });
-        else if (!f.on) fwSay('⚠️ FamilyWall: vul zowel je e-mailadres als je wachtwoord in');
-      }
-    });
+      sub: 'FamilyWall loopt naast Bring!. Je meldt je aan op de pagina van FamilyWall zelf, kiest daar je gezin en tikt op Toestaan. Je wachtwoord wordt niet op je Homey bewaard. Na 90 dagen vraagt FamilyWall om opnieuw aan te melden.'
+        + (f.on ? ' Nu aangemeld.' : '') + (f.login || f.err ? ' Laatste melding: ' + (f.login || f.err) : '') + ` (dashboardversie ${APP_VER})`,
+      ok: f.on ? 'Opnieuw aanmelden' : 'Aanmelden bij FamilyWall', deleteLabel: 'Loskoppelen', onDelete: f.on ? () => fwSend({ o: 'off' }) : undefined,
+      onSave: () => fwLogin() });
   }
   function shopBar() {
     if (!cfg.ip || !cfg.key) return '';
@@ -2734,6 +2751,7 @@
   tick(); setInterval(tick, 10000); setInterval(nightTick, 5000);
   applyTheme(); render(); keepAwake(); refresh(true);
   agPull(); setInterval(() => { if (!document.hidden) agPull(); }, 60000);
+  fwReturn();
   setTimeout(shopPull, 2500); setInterval(() => { if (!document.hidden) shopPull(); }, 45000);
   setInterval(() => { if (!document.hidden) refresh(); }, 3000);
   setInterval(() => { if (document.hidden) refresh(); }, 10000);     // ook met het scherm uit blijven kijken naar lek/rook/CO
