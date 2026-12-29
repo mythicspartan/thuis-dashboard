@@ -52,3 +52,4 @@ Een controller wordt herkend zodra je een knop indrukt. De bediening is getest m
 - Acht pilaren en zes muurtjes kunnen kapot en komen terug na een golf.
 - Materialen zijn fysiek gebaseerd (`core/surfaces.ts`, `core/environment.ts`): reliëf, glans en weerspiegeling, alles in code gemaakt. Geen getekende randlijnen.
 - Vijanden hebben knieën en ellebogen en tuimelen weg voordat ze uit elkaar spatten.
+- Personages zijn doorlopende, meebuigende lichamen (`core/skin.ts`) met harde pantserdelen erop.

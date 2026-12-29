@@ -1,29 +1,52 @@
-// Gestileerde 3D-personages, opgebouwd uit primitieven met losse scharnierpunten.
+// Gestileerde cartoonpersonages: een meebuigend lichaam met skelet plus harde onderdelen (pantser, ogen).
 import * as THREE from 'three';
-import { PartBuilder, makeToonMaterial, metalToon } from '../core/toon';
+import { PartBuilder, makeToonMaterial, metalToon, sharedToon } from '../core/toon';
+import { addSkin, type Flesh } from '../core/skin';
 
 const STEEL = 0x8b92ad;
 const DARK = 0x1c1a2c;
-
-/** Rij klinknagels tussen twee punten. */
-function rivets(b: PartBuilder, from: [number, number, number], to: [number, number, number], count: number, size = 0.028, color = STEEL): void {
-  for (let i = 0; i < count; i++) {
-    const k = count === 1 ? 0.5 : i / (count - 1);
-    b.ball(size, color, { pos: [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k], outline: false });
-  }
-}
-
-/** Uitlaatpijp met donkere monding. */
-function exhaust(b: PartBuilder, x: number, y: number, z: number, r: number, tilt = -0.5): void {
-  b.cyl(r, r * 1.15, r * 4, STEEL, { pos: [x, y, z], rot: [tilt, 0, 0] });
-  b.torus(r, r * 0.28, DARK, { pos: [x, y + Math.cos(tilt) * r * 2, z + Math.sin(tilt) * r * 2], rot: [Math.PI / 2 + tilt, 0, 0] });
-}
 
 function pivot(parent: THREE.Object3D, x: number, y: number, z: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   parent.add(g);
   return g;
+}
+
+/** Bol-halfschaal: helmen, schouderplaten, kniekappen. */
+function dome(r: number, sweep = 0.55): THREE.BufferGeometry {
+  return new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, 0, Math.PI * sweep);
+}
+
+/** Draailichaam uit een profiel [straal, hoogte]. */
+function lathe(profile: [number, number][], seg = 24): THREE.BufferGeometry {
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+}
+
+/** Gebogen, taps toelopende hoorn. */
+function horn(points: [number, number, number][], radius: number): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const geo = new THREE.TubeGeometry(curve, 16, radius, 10);
+  const pos = geo.getAttribute('position');
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= 16; i++) {
+    const c = curve.getPointAt(i / 16);
+    for (let j = 0; j <= 10; j++) {
+      const n = i * 11 + j;
+      v.fromBufferAttribute(pos, n).sub(c).multiplyScalar(1 - (i / 16) * 0.93).add(c);
+      pos.setXYZ(n, v.x, v.y, v.z);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Groot cartoonoog met iris, pupil en glinstering. Kijkt langs +z. */
+function eye(b: PartBuilder, x: number, y: number, z: number, r: number, iris: number): void {
+  b.ball(r, 0xffffff, { pos: [x, y, z], scale: [1, 1.18, 0.7] });
+  b.ball(r * 0.58, iris, { pos: [x, y - r * 0.05, z + r * 0.52], scale: [1, 1.15, 0.5], glow: 1.15 });
+  b.ball(r * 0.3, 0x0a0616, { pos: [x, y - r * 0.05, z + r * 0.8], scale: [1, 1.15, 0.5] });
+  b.ball(r * 0.13, 0xffffff, { pos: [x + r * 0.2, y + r * 0.22, z + r * 0.9], glow: 1.4 });
 }
 
 export interface KaelRig {
@@ -43,136 +66,143 @@ export interface KaelRig {
   nozzles: THREE.Object3D[];
 }
 
-const ARMOR = 0x2f4a9e;
-const ARMOR_LIGHT = 0x4d79d8;
-const GOLD = 0xf0b63a;
-const SKIN = 0xe0a074;
-const LEATHER = 0x4a2f2a;
+const ARMOR = 0x2557c7;
+const ARMOR_LIGHT = 0x4f8cf0;
+const GOLD = 0xffbe32;
+const SKIN = 0xf0a874;
+const LEATHER = 0x5a3426;
+const SUIT = 0x23264a;
+const BEARD = 0xe8611c;
 const RUNE = 0x3dfff0;
 
 export function buildKael(): KaelRig {
   const root = new THREE.Group();
   const body = pivot(root, 0, 0.95, 0); // zwaartepunt, ook as voor de koprol
-
-  const hips = new PartBuilder();
-  hips.box(0.62, 0.28, 0.42, LEATHER);
-  hips.box(0.66, 0.1, 0.46, GOLD, { pos: [0, 0.12, 0] });
-  hips.box(0.26, 0.42, 0.08, 0xb0303a, { pos: [0, -0.2, 0.22] });
-  hips.octa(0.09, RUNE, { pos: [0, 0.1, 0.25], glow: 2 });
-  body.add(hips.build());
-
   const torso = pivot(body, 0, 0.16, 0);
-  const t = new PartBuilder();
-  t.box(0.66, 0.34, 0.42, LEATHER, { pos: [0, 0.14, 0] });
-  t.box(0.92, 0.52, 0.56, ARMOR, { pos: [0, 0.5, 0] });
-  t.box(0.5, 0.36, 0.1, ARMOR_LIGHT, { pos: [0, 0.5, 0.29] });
-  t.octa(0.11, RUNE, { pos: [0, 0.48, 0.36], glow: 2.2 });
-  t.box(0.96, 0.1, 0.6, GOLD, { pos: [0, 0.72, 0] });
-  // Jetpack
-  t.box(0.5, 0.52, 0.26, 0x6a6f8a, { pos: [0, 0.48, -0.4] });
-  for (const s of [-1, 1]) {
-    t.cyl(0.13, 0.15, 0.62, 0x9aa0bd, { pos: [s * 0.24, 0.44, -0.47] });
-    t.cyl(0.1, 0.14, 0.14, 0x2b2b3a, { pos: [s * 0.24, 0.08, -0.47] });
-    t.ball(0.13, GOLD, { pos: [s * 0.24, 0.76, -0.47] });
-  }
-  for (const s of [-1, 1]) {
-    t.box(0.2, 0.3, 0.08, ARMOR_LIGHT, { pos: [s * 0.33, 0.48, 0.29], rot: [0, s * 0.12, 0] });
-    t.box(0.07, 0.62, 0.05, LEATHER, { pos: [s * 0.27, 0.52, 0.31], rot: [0, 0, s * 0.12] });
-    exhaust(t, s * 0.1, 0.84, -0.44, 0.045);
-    rivets(t, [s * 0.41, 0.33, 0.29], [s * 0.41, 0.66, 0.29], 4);
-  }
-  for (let i = 0; i < 3; i++) t.box(0.34, 0.035, 0.03, DARK, { pos: [0, 0.34 + i * 0.07, -0.54] });
-  rivets(t, [-0.4, 0.72, 0.31], [0.4, 0.72, 0.31], 9, 0.022, 0xfff0b0);
-  torso.add(t.build({ material: metalToon }));
-  const nozzles = [-1, 1].map((s) => pivot(torso, s * 0.24, -0.02, -0.47));
-
   const head = pivot(torso, 0, 0.92, 0.02);
-  const h = new PartBuilder();
-  h.ball(0.27, SKIN, { pos: [0, 0.08, 0] });
-  h.ball(0.29, ARMOR, { pos: [0, 0.17, -0.03], scale: [1.05, 0.82, 1.05] });
-  h.box(0.1, 0.16, 0.5, GOLD, { pos: [0, 0.4, -0.03] });
-  h.box(0.5, 0.08, 0.1, GOLD, { pos: [0, 0.2, 0.25] });
-  h.ball(0.07, 0xc9825a, { pos: [0, 0.05, 0.27] });
-  for (const s of [-1, 1]) {
-    h.box(0.09, 0.045, 0.04, RUNE, { pos: [s * 0.1, 0.11, 0.26], glow: 2 });
-    h.cone(0.08, 0.34, 0xf4ead0, { pos: [s * 0.33, 0.28, -0.04], rot: [0, 0, -s * 0.9] });
-    h.box(0.22, 0.07, 0.1, 0xd05a24, { pos: [s * 0.11, -0.03, 0.26], rot: [0, 0, -s * 0.3] });
-    h.cone(0.09, 0.36, 0xd05a24, { pos: [s * 0.14, -0.26, 0.18], rot: [Math.PI, 0, s * 0.22] });
-  }
-  h.box(0.36, 0.22, 0.2, 0xd05a24, { pos: [0, -0.13, 0.17] });
-  h.cone(0.13, 0.46, 0xd05a24, { pos: [0, -0.36, 0.2], rot: [Math.PI, 0, 0] });
-  // Gloeiende runen in de baard
-  h.box(0.035, 0.12, 0.03, RUNE, { pos: [0, -0.2, 0.3], glow: 2.6 });
-  h.box(0.1, 0.03, 0.03, RUNE, { pos: [0, -0.17, 0.31], glow: 2.6 });
-  h.octa(0.035, RUNE, { pos: [0, -0.34, 0.31], glow: 2.6 });
-  for (const s of [-1, 1]) h.octa(0.03, RUNE, { pos: [s * 0.14, -0.2, 0.28], glow: 2.6 });
-  head.add(h.build({ thickness: 0.022 }));
-
+  // Kael kijkt langs +z: zijn rechterkant is -x.
   const arm = (s: number) => {
     const shoulder = pivot(torso, s * 0.6, 0.62, 0);
-    const a = new PartBuilder();
-    a.ball(0.25, ARMOR_LIGHT, { scale: [1.15, 0.9, 1.1] });
-    a.torus(0.2, 0.045, GOLD, { pos: [0, -0.06, 0], rot: [Math.PI / 2, 0, 0] });
-    a.cone(0.09, 0.22, GOLD, { pos: [s * 0.14, 0.22, 0], rot: [0, 0, -s * 0.5] });
-    a.box(0.22, 0.38, 0.24, SKIN, { pos: [0, -0.24, 0] });
-    for (let i = 0; i < 6; i++) {
-      const k = (i / 6) * Math.PI * 2;
-      a.ball(0.028, STEEL, { pos: [Math.cos(k) * 0.23, -0.02, Math.sin(k) * 0.22], outline: false });
-    }
-    a.box(0.26, 0.07, 0.28, LEATHER, { pos: [0, -0.3, 0] });
-    shoulder.add(a.build({ material: metalToon }));
-    const elbow = pivot(shoulder, 0, -0.44, 0);
-    const f = new PartBuilder();
-    f.box(0.26, 0.34, 0.28, ARMOR, { pos: [0, -0.14, 0] });
-    f.box(0.28, 0.07, 0.3, GOLD, { pos: [0, -0.29, 0] });
-    f.box(0.06, 0.14, 0.02, RUNE, { pos: [0, -0.13, 0.15], glow: 2 });
-    f.box(0.2, 0.2, 0.22, LEATHER, { pos: [0, -0.42, 0] });
-    f.box(0.08, 0.2, 0.22, ARMOR_LIGHT, { pos: [s * 0.14, -0.13, 0] });
-    rivets(f, [s * 0.185, -0.05, -0.08], [s * 0.185, -0.21, -0.08], 3, 0.022);
-    for (let i = 0; i < 3; i++) f.box(0.05, 0.08, 0.05, STEEL, { pos: [(i - 1) * 0.065, -0.52, 0.09] });
-    elbow.add(f.build({ material: metalToon }));
+    const elbow = pivot(shoulder, s * 0.04, -0.44, 0);
     return { shoulder, elbow };
   };
-  // Kael kijkt langs +z: zijn rechterkant is -x.
   const right = arm(-1);
   const left = arm(1);
-  const hand = pivot(right.elbow, 0, -0.44, 0.02);
-
   const leg = (s: number) => {
     const hip = pivot(body, s * 0.22, -0.08, 0);
-    const u = new PartBuilder();
-    u.box(0.28, 0.46, 0.3, LEATHER, { pos: [0, -0.2, 0] });
-    hip.add(u.build());
-    const knee = pivot(hip, 0, -0.43, 0);
-    const l = new PartBuilder();
-    l.box(0.3, 0.4, 0.32, ARMOR, { pos: [0, -0.18, 0] });
-    l.ball(0.13, GOLD, { pos: [0, 0, 0.13] });
-    l.box(0.34, 0.2, 0.48, 0x23305f, { pos: [0, -0.34, 0.07] });
-    l.box(0.36, 0.06, 0.5, GOLD, { pos: [0, -0.41, 0.07] });
-    l.box(0.18, 0.24, 0.06, ARMOR_LIGHT, { pos: [0, -0.2, 0.17] });
-    l.cyl(0.05, 0.05, 0.3, STEEL, { pos: [s * 0.16, -0.18, -0.08] });
-    rivets(l, [-0.13, -0.34, 0.32], [0.13, -0.34, 0.32], 4, 0.022);
-    knee.add(l.build({ material: metalToon }));
+    const knee = pivot(hip, s * 0.02, -0.43, 0);
     return { hip, knee };
   };
   const lr = leg(-1);
   const ll = leg(1);
+  const hand = pivot(right.elbow, 0, -0.44, 0.02);
+
+  // ── het lichaam: brede borst, smalle taille, grote onderarmen en voeten
+  const flesh: Flesh[] = [
+    { bone: body, a: [0, -0.05, 0], b: [0, 0.08, 0], r: 0.23, s: [1.25, 1, 0.95], color: LEATHER },
+    { bone: torso, a: [0, 0.04, 0], b: [0, 0.24, 0], r: 0.2, r2: 0.27, s: [1.15, 1, 0.9], color: SUIT },
+    { bone: torso, a: [0, 0.48, 0.02], r: 0.37, s: [1.32, 1, 0.88], color: ARMOR },
+    { bone: torso, a: [-0.34, 0.62, 0], b: [0.34, 0.62, 0], r: 0.2, color: ARMOR },
+    { bone: head, a: [0, -0.3, -0.02], b: [0, -0.02, 0], r: 0.15, color: SKIN },
+    { bone: head, a: [0, 0.1, 0], r: 0.29, s: [1.05, 1.02, 1], color: SKIN },
+  ];
+  for (const [s, a] of [[-1, right], [1, left]] as const) {
+    flesh.push(
+      { bone: a.shoulder, a: [0, 0, 0], b: [s * 0.04, -0.42, 0], r: 0.15, r2: 0.11, color: SKIN },
+      { bone: a.elbow, a: [0, 0, 0], b: [0, -0.2, 0], r: 0.11, r2: 0.18, color: SKIN },
+      { bone: a.elbow, a: [0, -0.2, 0], b: [0, -0.32, 0], r: 0.18, r2: 0.16, color: ARMOR },
+      { bone: a.elbow, a: [0, -0.45, 0.02], r: 0.15, s: [1.05, 1.1, 1.15], color: LEATHER },
+      { bone: a.elbow, a: [-s * 0.11, -0.41, 0.1], b: [-s * 0.07, -0.5, 0.14], r: 0.058, color: LEATHER },
+    );
+  }
+  for (const l of [lr, ll]) {
+    flesh.push(
+      { bone: l.hip, a: [0, 0.02, 0], b: [0, -0.4, 0], r: 0.17, r2: 0.11, color: SUIT },
+      { bone: l.knee, a: [0, 0, 0], b: [0, -0.28, 0], r: 0.11, r2: 0.18, color: ARMOR },
+      { bone: l.knee, a: [0, -0.34, -0.02], b: [0, -0.35, 0.19], r: 0.15, r2: 0.17, s: [1.1, 0.72, 1], color: 0x1f2f66 },
+    );
+  }
+  addSkin('kael', root, flesh, metalToon, 0.028);
+
+  // ── harde onderdelen
+  const hips = new PartBuilder();
+  hips.torus(0.27, 0.055, GOLD, { pos: [0, 0.09, 0], rot: [Math.PI / 2, 0, 0], scale: [1.12, 0.9, 1] });
+  hips.ball(0.085, GOLD, { pos: [0, 0.09, 0.26], scale: [1.2, 1, 0.5] });
+  hips.octa(0.06, RUNE, { pos: [0, 0.09, 0.31], glow: 2 });
+  hips.add(new THREE.CylinderGeometry(0.11, 0.16, 0.38, 12, 1), 0xc4303c, { pos: [0, -0.14, 0.24], rot: [-0.14, 0, 0], scale: [1, 1, 0.22] });
+  body.add(hips.build({ material: metalToon }));
+
+  const t = new PartBuilder();
+  for (const s of [-1, 1]) {
+    t.add(dome(0.2, 0.5), ARMOR_LIGHT, { pos: [s * 0.18, 0.55, 0.23], rot: [Math.PI / 2 - 0.25, s * 0.3, 0], scale: [1, 0.55, 0.85] });
+    t.torus(0.2, 0.026, GOLD, { pos: [s * 0.19, 0.55, 0.27], rot: [-0.25, s * 0.3, 0], scale: [1, 0.85, 1] });
+  }
+  t.ball(0.1, GOLD, { pos: [0, 0.5, 0.33], scale: [1, 1, 0.5] });
+  t.octa(0.085, RUNE, { pos: [0, 0.5, 0.39], glow: 2.4 });
+  t.torus(0.19, 0.06, GOLD, { pos: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0] });
+  // Jetpack
+  t.add(new THREE.CapsuleGeometry(0.2, 0.22, 8, 20), STEEL, { pos: [0, 0.48, -0.36], scale: [1.15, 1, 0.75] });
+  for (const s of [-1, 1]) {
+    t.add(lathe([[0.001, -0.3], [0.09, -0.29], [0.14, -0.16], [0.15, 0.14], [0.11, 0.3], [0.001, 0.36]]), 0xc9cee4, { pos: [s * 0.25, 0.45, -0.47] });
+    t.torus(0.147, 0.025, GOLD, { pos: [s * 0.25, 0.56, -0.47], rot: [Math.PI / 2, 0, 0] });
+    t.add(lathe([[0.1, 0.02], [0.08, -0.04], [0.14, -0.13]]), DARK, { pos: [s * 0.25, 0.16, -0.47] });
+    t.add(horn([[0, 0, 0], [s * 0.1, -0.1, -0.08], [s * 0.2, -0.14, -0.18]], 0.07), 0xc4303c, { pos: [s * 0.36, 0.55, -0.45] });
+  }
+  torso.add(t.build({ material: metalToon }));
+  const nozzles = [-1, 1].map((s) => pivot(torso, s * 0.25, -0.02, -0.47));
+
+  const h = new PartBuilder();
+  // Helm met neusstuk en kam
+  h.add(dome(0.33, 0.46), ARMOR, { pos: [0, 0.17, -0.03], rot: [-0.22, 0, 0], scale: [1.04, 1, 1.06] });
+  h.torus(0.325, 0.035, GOLD, { pos: [0, 0.215, -0.02], rot: [Math.PI / 2 - 0.22, 0, 0], scale: [1.04, 1.06, 1] });
+  h.add(horn([[0, 0.28, 0.27], [0, 0.55, 0.05], [0, 0.48, -0.25], [0, 0.3, -0.4]], 0.06), GOLD, {});
+  for (const s of [-1, 1]) {
+    eye(h, s * 0.105, 0.11, 0.245, 0.082, 0x2fd8ff);
+    // Zware wenkbrauwen
+    h.add(new THREE.CapsuleGeometry(0.038, 0.11, 6, 12), BEARD, { pos: [s * 0.115, 0.215, 0.3], rot: [0, 0, Math.PI / 2 + s * 0.28] });
+    h.add(horn([[0, 0, 0], [s * 0.2, 0.02, 0], [s * 0.3, 0.16, 0.02], [s * 0.3, 0.36, 0.08]], 0.09), 0xfdf3d8, { pos: [s * 0.27, 0.22, -0.04] });
+    h.torus(0.09, 0.024, GOLD, { pos: [s * 0.3, 0.22, -0.04], rot: [0, Math.PI / 2, 0] });
+    h.ball(0.075, SKIN, { pos: [s * 0.3, 0.04, -0.02], scale: [0.55, 1, 0.85] });
+    // Snor en baardvlechten
+    h.add(horn([[0, 0, 0], [s * 0.13, -0.03, 0.02], [s * 0.21, -0.14, 0], [s * 0.2, -0.24, 0]], 0.065), BEARD, { pos: [s * 0.02, -0.02, 0.31] });
+    h.add(horn([[0, 0, 0], [s * 0.04, -0.17, 0.05], [s * 0.02, -0.36, 0.02]], 0.085), BEARD, { pos: [s * 0.13, -0.08, 0.21] });
+    h.torus(0.043, 0.016, GOLD, { pos: [s * 0.165, -0.3, 0.24], rot: [Math.PI / 2, 0, 0] });
+  }
+  h.ball(0.085, 0xe08a5c, { pos: [0, 0.035, 0.33], scale: [1, 0.9, 0.95] });
+  h.ball(0.2, BEARD, { pos: [0, -0.14, 0.15], scale: [1.15, 0.85, 0.8] });
+  h.add(horn([[0, 0, 0], [0, -0.2, 0.09], [0, -0.42, 0.04]], 0.15), BEARD, { pos: [0, -0.12, 0.2] });
+  // Gloeiende runen in de baard
+  h.box(0.028, 0.11, 0.028, RUNE, { pos: [0, -0.22, 0.385], glow: 2.6 });
+  h.box(0.09, 0.026, 0.028, RUNE, { pos: [0, -0.2, 0.39], glow: 2.6 });
+  h.octa(0.032, RUNE, { pos: [0, -0.33, 0.35], glow: 2.6 });
+  for (const s of [-1, 1]) h.octa(0.026, RUNE, { pos: [s * 0.12, -0.19, 0.34], glow: 2.6 });
+  head.add(h.build({ material: sharedToon }));
+
+  for (const [s, a] of [[-1, right], [1, left]] as const) {
+    const p = new PartBuilder();
+    p.add(dome(0.27, 0.52), ARMOR_LIGHT, { pos: [s * 0.03, 0.02, 0], rot: [0, 0, -s * 0.4], scale: [1.1, 0.95, 1.1] });
+    p.torus(0.268, 0.032, GOLD, { pos: [s * 0.028, 0.012, 0], rot: [Math.PI / 2, -s * 0.4, 0], scale: [1.1, 1.1, 1] });
+    p.add(horn([[0, 0, 0], [s * 0.07, 0.13, 0], [s * 0.16, 0.2, 0]], 0.07), GOLD, { pos: [s * 0.12, 0.2, 0] });
+    a.shoulder.add(p.build({ material: metalToon }));
+    const f = new PartBuilder();
+    f.add(lathe([[0.155, -0.34], [0.205, -0.31], [0.19, -0.2], [0.17, -0.17]]), GOLD, {});
+    f.octa(0.05, RUNE, { pos: [0, -0.26, 0.2], scale: [1, 1.5, 0.5], glow: 2 });
+    for (let i = 0; i < 3; i++) f.ball(0.042, STEEL, { pos: [(i - 1) * 0.082, -0.49, 0.16] });
+    a.elbow.add(f.build({ material: metalToon }));
+  }
+  for (const l of [lr, ll]) {
+    const p = new PartBuilder();
+    p.add(dome(0.12, 0.5), GOLD, { pos: [0, -0.02, 0.09], rot: [Math.PI / 2 - 0.15, 0, 0], scale: [1, 0.8, 1.2] });
+    p.torus(0.175, 0.03, GOLD, { pos: [0, -0.28, 0], rot: [Math.PI / 2, 0, 0] });
+    p.add(new THREE.CapsuleGeometry(0.05, 0.19, 6, 12), GOLD, { pos: [0, -0.4, 0.14], rot: [0, 0, Math.PI / 2], scale: [0.7, 1.15, 1.6] });
+    l.knee.add(p.build({ material: metalToon }));
+  }
 
   return {
-    root,
-    body,
-    torso,
-    head,
-    armR: right.shoulder,
-    armL: left.shoulder,
-    elbowR: right.elbow,
-    elbowL: left.elbow,
-    legR: lr.hip,
-    legL: ll.hip,
-    kneeR: lr.knee,
-    kneeL: ll.knee,
-    hand,
-    nozzles,
+    root, body, torso, head,
+    armR: right.shoulder, armL: left.shoulder, elbowR: right.elbow, elbowL: left.elbow,
+    legR: lr.hip, legL: ll.hip, kneeR: lr.knee, kneeL: ll.knee,
+    hand, nozzles,
   };
 }
 
@@ -220,176 +250,126 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
   const root = new THREE.Group();
   const body = pivot(root, 0, 0, 0);
   const opts = { material };
-  let armR = new THREE.Group();
-  let armL = new THREE.Group();
-  let legR = new THREE.Group();
-  let legL = new THREE.Group();
-  const knees: THREE.Group[] = [];
-  const elbows: THREE.Group[] = [];
 
-  if (kind === 'berserker') {
+  if (kind === 'drone') {
     const b = new PartBuilder();
-    b.box(0.7, 0.62, 0.48, 0xc8354f, { pos: [0, 1.15, 0] });
-    b.box(0.36, 0.3, 0.3, 0x3a2038, { pos: [0, 0.74, 0] });
-    b.ball(0.27, 0x4a2a48, { pos: [0, 1.66, 0.06] });
-    b.box(0.42, 0.09, 0.08, 0xffe14d, { pos: [0, 1.68, 0.31], glow: 2.4 });
-    for (const s of [-1, 1]) b.cone(0.1, 0.5, 0xffd9c2, { pos: [s * 0.22, 1.94, -0.04], rot: [-0.4, 0, -s * 0.5] });
-    b.octa(0.13, 0xff5a3a, { pos: [0, 1.18, 0.27], glow: 2 });
-    for (const s of [-1, 1]) {
-      b.box(0.26, 0.3, 0.1, 0xff7a5c, { pos: [s * 0.2, 1.26, 0.25], rot: [0, s * 0.18, s * 0.08] });
-      exhaust(b, s * 0.2, 1.5, -0.3, 0.07);
-      rivets(b, [s * 0.31, 0.93, 0.25], [s * 0.31, 1.38, 0.25], 4);
-    }
-    for (let i = 0; i < 4; i++) b.cone(0.06, 0.2, 0xffd9c2, { pos: [0, 1.0 + i * 0.16, -0.3], rot: [-Math.PI / 2, 0, 0] });
-    for (let i = 0; i < 3; i++) b.box(0.3, 0.05, 0.34, STEEL, { pos: [0, 0.64 + i * 0.09, 0] });
-    body.add(b.build(opts));
-    const arm = (s: number) => {
-      const p = pivot(body, s * 0.52, 1.38, 0);
-      const a = new PartBuilder();
-      a.ball(0.19, 0xff7a5c);
-      a.box(0.18, 0.34, 0.2, 0x4a2a48, { pos: [0, -0.2, 0] });
-      p.add(a.build(opts));
-      const elbow = pivot(p, 0, -0.36, 0);
-      const f = new PartBuilder();
-      f.ball(0.11, STEEL);
-      f.box(0.17, 0.3, 0.19, 0x4a2a48, { pos: [0, -0.13, 0] });
-      f.box(0.24, 0.24, 0.26, 0xc8354f, { pos: [0, -0.28, 0] });
-      f.box(0.07, 0.1, 0.95, 0xff2d6f, { pos: [0, -0.32, 0.55], glow: 2.6 });
-      elbow.add(f.build(opts));
-      elbows.push(elbow);
-      return p;
-    };
-    const leg = (s: number) => {
-      const p = pivot(body, s * 0.2, 0.68, 0);
-      const l = new PartBuilder();
-      l.box(0.22, 0.36, 0.24, 0x4a2a48, { pos: [0, -0.16, 0] });
-      p.add(l.build(opts));
-      const knee = pivot(p, 0, -0.34, 0);
-      const k = new PartBuilder();
-      k.ball(0.12, STEEL);
-      k.box(0.2, 0.3, 0.2, 0xc8354f, { pos: [0, -0.16, -0.03] });
-      k.box(0.26, 0.14, 0.42, 0x2a1830, { pos: [0, -0.27, 0.05] });
-      knee.add(k.build(opts));
-      knees.push(knee);
-      return p;
-    };
-    [armR, armL, legR, legL] = [arm(-1), arm(1), leg(-1), leg(1)];
-  } else if (kind === 'shield') {
-    const b = new PartBuilder();
-    b.box(1.5, 1.15, 1.0, 0x3f8f78, { pos: [0, 1.6, 0] });
-    b.box(1.0, 0.4, 0.8, 0x23403c, { pos: [0, 0.95, 0] });
-    b.box(0.6, 0.42, 0.56, 0x2d6b5a, { pos: [0, 2.36, 0.12] });
-    b.box(0.4, 0.1, 0.06, 0xff5a3a, { pos: [0, 2.38, 0.42], glow: 2.5 });
-    for (const s of [-1, 1]) b.cyl(0.14, 0.14, 0.6, 0xf0b63a, { pos: [s * 0.45, 2.2, -0.4] });
-    b.ball(0.2, 0x57ffd0, { pos: [0, 1.6, -0.55], glow: 1.8 }); // zwakke plek achterop
-    for (const s of [-1, 1]) {
-      b.box(0.55, 0.45, 0.14, 0x57c4a4, { pos: [s * 0.36, 1.82, 0.52], rot: [0, s * 0.1, 0] });
-      b.box(0.55, 0.4, 0.14, 0x2d6b5a, { pos: [s * 0.36, 1.33, 0.52], rot: [0, s * 0.1, 0] });
-      exhaust(b, s * 0.28, 2.3, -0.55, 0.11);
-      rivets(b, [s * 0.68, 1.15, 0.53], [s * 0.68, 2.05, 0.53], 6, 0.04);
-      rivets(b, [s * 0.12, 2.06, 0.6], [s * 0.6, 2.06, 0.6], 4, 0.035, 0xf0b63a);
-    }
-    for (let i = 0; i < 4; i++) b.box(0.62, 0.05, 0.06, DARK, { pos: [0, 0.82 + i * 0.09, 0.42] });
-    body.add(b.build(opts));
-    armR = pivot(body, -1.0, 1.95, 0);
-    const a = new PartBuilder();
-    a.ball(0.36, 0x57c4a4);
-    a.box(0.34, 0.8, 0.36, 0x23403c, { pos: [0, -0.45, 0] });
-    a.box(0.55, 0.55, 0.62, 0x3f8f78, { pos: [0, -0.95, 0.1] });
-    armR.add(a.build(opts));
-    armL = pivot(body, 1.0, 1.95, 0);
-    const s = new PartBuilder();
-    s.ball(0.36, 0x57c4a4);
-    s.box(0.34, 0.6, 0.36, 0x23403c, { pos: [0, -0.35, 0.1] });
-    s.box(1.55, 1.9, 0.18, 0x2a3f6e, { pos: [-0.6, -0.55, 0.85] });
-    s.box(1.65, 0.14, 0.22, 0xf0b63a, { pos: [-0.6, 0.42, 0.85] });
-    s.box(1.65, 0.14, 0.22, 0xf0b63a, { pos: [-0.6, -1.52, 0.85] });
-    s.torus(0.4, 0.06, 0x57e8ff, { pos: [-0.6, -0.55, 0.97], glow: 2 }, 6);
-    armL.add(s.build(opts));
-    const leg = (side: number) => {
-      const p = pivot(body, side * 0.45, 0.85, 0);
-      const l = new PartBuilder();
-      l.box(0.45, 0.45, 0.5, 0x23403c, { pos: [0, -0.2, 0] });
-      l.cyl(0.08, 0.08, 0.4, STEEL, { pos: [side * 0.24, -0.26, -0.14] });
-      p.add(l.build(opts));
-      const knee = pivot(p, 0, -0.42, 0);
-      const k = new PartBuilder();
-      k.ball(0.2, STEEL);
-      k.box(0.4, 0.26, 0.44, 0x23403c, { pos: [0, -0.14, 0] });
-      k.box(0.6, 0.3, 0.75, 0x3f8f78, { pos: [0, -0.28, 0.08] });
-      for (let i = 0; i < 6; i++) k.box(0.66, 0.07, 0.08, DARK, { pos: [0, -0.41, -0.24 + i * 0.13] });
-      knee.add(k.build(opts));
-      knees.push(knee);
-      return p;
-    };
-    [legR, legL] = [leg(-1), leg(1)];
-  } else if (kind === 'drone') {
-    const b = new PartBuilder();
-    b.ball(0.45, 0x7a4fd0, { scale: [1.1, 0.75, 1.1] });
-    b.torus(0.62, 0.07, 0x3a2a66, { rot: [Math.PI / 2, 0, 0] });
-    b.ball(0.18, 0xff3d7a, { pos: [0, 0, 0.42], glow: 2.4 });
-    b.cone(0.16, 0.34, 0x3a2a66, { pos: [0, -0.42, 0], rot: [Math.PI, 0, 0] });
-    b.ball(0.07, 0x3dfff0, { pos: [0, -0.62, 0], glow: 2 });
+    b.add(lathe([[0.001, -0.34], [0.22, -0.3], [0.46, -0.12], [0.52, 0.02], [0.4, 0.2], [0.2, 0.32], [0.001, 0.35]], 32), 0x8a55e0, {});
+    b.torus(0.55, 0.055, 0x3a2a66, { rot: [Math.PI / 2, 0, 0] });
+    eye(b, 0, 0.02, 0.42, 0.17, 0xff3d7a);
+    b.add(new THREE.CapsuleGeometry(0.035, 0.26, 4, 10), 0x3a2a66, { pos: [0, 0.28, 0.44], rot: [0, 0, Math.PI / 2 + 0.12] });
+    b.add(horn([[0, 0, 0], [0, -0.18, -0.02], [0, -0.34, 0.1]], 0.12), 0x3a2a66, { pos: [0, -0.28, 0] });
+    b.ball(0.07, 0x3dfff0, { pos: [0, -0.62, 0.1], glow: 2 });
+    for (const s of [-1, 1]) b.add(horn([[0, 0, 0], [s * 0.14, 0.18, -0.05], [s * 0.16, 0.38, -0.14]], 0.06), 0xc9b0ff, { pos: [s * 0.24, 0.24, -0.05] });
     body.add(b.build(opts));
     const wing = (s: number) => {
-      const p = pivot(body, s * 0.6, 0, 0);
+      const p = pivot(body, s * 0.55, 0, 0);
       const w = new PartBuilder();
-      w.box(0.75, 0.08, 0.34, 0xb08aff, { pos: [s * 0.35, 0, -0.05], rot: [0, s * 0.3, 0] });
-      w.box(0.12, 0.3, 0.45, 0x3dfff0, { pos: [s * 0.72, 0, -0.1], glow: 1.5 });
+      w.ball(0.11, 0x3a2a66);
+      w.ball(0.42, 0xb08aff, { pos: [s * 0.4, 0, -0.08], rot: [0, s * 0.3, 0], scale: [1.1, 0.09, 0.45] });
+      w.ball(0.09, 0x3dfff0, { pos: [s * 0.82, 0, -0.2], glow: 1.6 });
       p.add(w.build(opts));
       return p;
     };
-    [armR, armL] = [wing(-1), wing(1)];
-  } else {
-    // Overlord Malakor (gebouwd op ware grootte 1, daarna 2,9x geschaald).
-    const b = new PartBuilder();
-    b.box(1.35, 0.9, 0.75, 0x3a1d5c, { pos: [0, 1.65, 0] });
-    b.box(0.7, 0.45, 0.55, 0x1f1233, { pos: [0, 1.05, 0] });
-    b.box(0.8, 0.16, 0.62, 0xf0b63a, { pos: [0, 0.92, 0] });
-    b.octa(0.24, 0xff2d9a, { pos: [0, 1.7, 0.42], glow: 2.6 });
-    b.box(0.5, 0.46, 0.48, 0x57307f, { pos: [0, 2.35, 0.08] });
-    b.box(0.42, 0.14, 0.1, 0x1f1233, { pos: [0, 2.22, 0.33] });
-    for (const s of [-1, 1]) {
-      b.box(0.14, 0.07, 0.05, 0xff3a3a, { pos: [s * 0.12, 2.41, 0.33], glow: 3 });
-      b.cone(0.14, 0.75, 0xf4ead0, { pos: [s * 0.38, 2.72, 0], rot: [0, 0, -s * 0.65] });
-      b.ball(0.38, 0xf0b63a, { pos: [s * 0.85, 2.02, 0] });
-      b.cone(0.13, 0.55, 0xff2d9a, { pos: [s * 1.02, 2.42, 0], rot: [0, 0, -s * 0.5], glow: 1.4 });
-    }
-    b.cone(0.1, 0.5, 0xf0b63a, { pos: [0, 2.78, 0.05] });
-    b.box(1.3, 1.9, 0.08, 0x8a1746, { pos: [0, 1.2, -0.52], rot: [0.14, 0, 0] });
-    body.add(b.build(opts));
-    const arm = (s: number) => {
-      const p = pivot(body, s * 0.95, 1.95, 0);
-      const a = new PartBuilder();
-      a.box(0.32, 0.6, 0.36, 0x57307f, { pos: [0, -0.3, 0] });
-      p.add(a.build(opts));
-      const elbow = pivot(p, 0, -0.62, 0);
-      const f = new PartBuilder();
-      f.box(0.46, 0.6, 0.5, 0x3a1d5c, { pos: [0, -0.28, 0.05] });
-      f.torus(0.3, 0.06, 0xf0b63a, { pos: [0, -0.08, 0.05], rot: [Math.PI / 2, 0, 0] });
-      f.ball(0.3, 0x1f1233, { pos: [0, -0.68, 0.1] });
-      f.ball(0.11, 0xff2d9a, { pos: [0, -0.68, 0.4], glow: 2.4 });
-      elbow.add(f.build(opts));
-      elbows.push(elbow);
-      return p;
-    };
-    const leg = (s: number) => {
-      const p = pivot(body, s * 0.38, 0.9, 0);
-      const l = new PartBuilder();
-      l.box(0.42, 0.5, 0.45, 0x1f1233, { pos: [0, -0.22, 0] });
-      p.add(l.build(opts));
-      const knee = pivot(p, 0, -0.45, 0);
-      const k = new PartBuilder();
-      k.box(0.5, 0.45, 0.55, 0x57307f, { pos: [0, -0.15, 0.02] });
-      k.box(0.58, 0.2, 0.75, 0xf0b63a, { pos: [0, -0.36, 0.1] });
-      knee.add(k.build(opts));
-      knees.push(knee);
-      return p;
-    };
-    [armR, armL, legR, legL] = [arm(-1), arm(1), leg(-1), leg(1)];
-    root.scale.setScalar(2.4);
+    const [armR, armL] = [wing(-1), wing(1)];
+    return { root, body, armR, armL, legR: new THREE.Group(), legL: new THREE.Group(), material };
   }
-  const [kneeR, kneeL] = knees;
-  const [elbowR, elbowL] = elbows;
-  return { root, body, armR, armL, legR, legL, kneeR, kneeL, elbowR, elbowL, material };
+
+  // Tweebenige vijanden delen dezelfde opbouw; alleen de maten en kleuren verschillen.
+  const spec = {
+    berserker: { hip: [0.2, 0.68], knee: 0.34, shoulder: [0.52, 1.38], elbow: 0.36, main: 0xd8324e, dark: 0x4a2250, light: 0xff7a52, bulk: 1 },
+    shield: { hip: [0.42, 0.85], knee: 0.42, shoulder: [0.92, 1.9], elbow: 0.5, main: 0x2fa283, dark: 0x1d4a46, light: 0x6fe0b4, bulk: 1.65 },
+    boss: { hip: [0.38, 0.9], knee: 0.45, shoulder: [0.92, 1.95], elbow: 0.62, main: 0x6a2f9e, dark: 0x251143, light: 0xa04fd0, bulk: 1.55 },
+  }[kind];
+  const { main, dark, light, bulk } = spec;
+  const [hipX, hipY] = spec.hip;
+  const [shX, shY] = spec.shoulder;
+  const arm = (s: number) => {
+    const p = pivot(body, s * shX, shY, 0);
+    return { shoulder: p, elbow: pivot(p, s * 0.04, -spec.elbow, 0) };
+  };
+  const leg = (s: number) => {
+    const p = pivot(body, s * hipX, hipY, 0);
+    return { hip: p, knee: pivot(p, s * 0.03, -spec.knee, 0) };
+  };
+  const [ar, al, lr, ll] = [arm(-1), arm(1), leg(-1), leg(1)];
+
+  const chestY = shY - 0.2 * bulk;
+  const flesh: Flesh[] = [
+    // Gorilla-silhouet: enorme borst op smalle heupen.
+    { bone: body, a: [0, hipY, 0], r: 0.17 * bulk, s: [1.25, 0.9, 1], color: dark },
+    { bone: body, a: [0, hipY + 0.1, 0], b: [0, chestY - 0.1, 0], r: 0.14 * bulk, r2: 0.2 * bulk, color: dark },
+    { bone: body, a: [0, chestY, 0], r: 0.31 * bulk, s: [1.3, 1, 0.95], color: main },
+    { bone: body, a: [-shX * 0.65, shY, -0.02], b: [shX * 0.65, shY, -0.02], r: 0.15 * bulk, color: main },
+  ];
+  for (const a of [ar, al]) {
+    flesh.push(
+      { bone: a.shoulder, a: [0, 0, 0], r: 0.17 * bulk, color: light },
+      { bone: a.shoulder, a: [0, 0, 0], b: [0, -spec.elbow, 0], r: 0.11 * bulk, r2: 0.08 * bulk, color: dark },
+      { bone: a.elbow, a: [0, 0, 0], b: [0, -spec.elbow * 0.6, 0.02], r: 0.09 * bulk, r2: 0.16 * bulk, color: main },
+      { bone: a.elbow, a: [0, -spec.elbow * 0.9, 0.04], r: 0.15 * bulk, color: dark },
+    );
+  }
+  for (const l of [lr, ll]) {
+    const foot = hipY - spec.knee - 0.11 * bulk;
+    flesh.push(
+      { bone: l.hip, a: [0, 0, 0], b: [0, -spec.knee, 0], r: 0.14 * bulk, r2: 0.09 * bulk, color: dark },
+      { bone: l.knee, a: [0, 0, 0], b: [0, -foot * 0.6, 0], r: 0.09 * bulk, r2: 0.13 * bulk, color: main },
+      { bone: l.knee, a: [0, -foot, -0.02], b: [0, -foot, 0.18], r: 0.12 * bulk, r2: 0.14 * bulk, s: [1.15, 0.75, 1], color: dark },
+    );
+  }
+  addSkin(kind, root, flesh, material, 0.028 * bulk);
+
+  const headY = shY + (kind === 'boss' ? 0.42 : kind === 'shield' ? 0.42 : 0.28);
+  const headZ = kind === 'shield' ? 0.18 : 0.1;
+  const h = new PartBuilder();
+  const hr = kind === 'berserker' ? 0.26 : 0.3;
+  h.ball(hr, dark, { pos: [0, headY, headZ], scale: [1.05, 0.92, 1] });
+  h.add(dome(hr * 1.08, 0.42), main, { pos: [0, headY + 0.03, headZ - 0.01], rot: [-0.15, 0, 0] });
+  // Onderkaak met slagtanden
+  h.ball(hr * 0.75, main, { pos: [0, headY - hr * 0.6, headZ + hr * 0.3], scale: [1.25, 0.6, 0.9] });
+  for (const s of [-1, 1]) {
+    h.cone(0.045, 0.14, 0xfdf3d8, { pos: [s * hr * 0.55, headY - hr * 0.3, headZ + hr * 0.85] });
+    eye(h, s * hr * 0.4, headY + 0.02, headZ + hr * 0.82, hr * 0.27, kind === 'boss' ? 0xff3030 : 0xffd21a);
+    h.add(new THREE.CapsuleGeometry(0.04, 0.14, 4, 10), dark, { pos: [s * hr * 0.42, headY + hr * 0.45, headZ + hr * 0.95], rot: [0, 0, Math.PI / 2 + s * 0.45] });
+    const big = kind === 'boss' ? 1.7 : 1;
+    h.add(horn([[0, 0, 0], [s * 0.18 * big, 0.08 * big, 0], [s * 0.24 * big, 0.25 * big, -0.03], [s * 0.18 * big, 0.42 * big, 0]], 0.085 * big), 0xfdf3d8, { pos: [s * hr * 0.75, headY + hr * 0.4, headZ - 0.05] });
+  }
+  body.add(h.build(opts));
+
+  const armor = new PartBuilder();
+  const front = 0.31 * bulk * 0.95;
+  armor.ball(0.1 * bulk, 0x2a1830, { pos: [0, chestY, front - 0.02], scale: [1, 1, 0.45] });
+  armor.ball(0.07 * bulk, kind === 'shield' ? 0x57ffd0 : 0xff5a3a, { pos: [0, chestY, front + 0.02], scale: [1, 1, 0.5], glow: 2.2 });
+  armor.torus(0.19 * bulk, 0.045 * bulk, 0xf0b63a, { pos: [0, hipY + 0.05, 0], rot: [Math.PI / 2, 0, 0], scale: [1.2, 0.95, 1] });
+  for (const s of [-1, 1]) armor.add(lathe([[0.07, 0], [0.085, 0.2], [0.11, 0.24], [0.06, 0.26]]), STEEL, { pos: [s * 0.2 * bulk, chestY + 0.1 * bulk, -0.3 * bulk], rot: [-0.55, 0, 0], scale: [bulk, bulk, bulk] });
+  if (kind === 'shield') armor.ball(0.17, 0x57ffd0, { pos: [0, chestY, -0.55], glow: 1.8 }); // zwakke plek achterop
+  if (kind === 'boss') armor.add(new THREE.CylinderGeometry(0.6, 0.95, 1.7, 20, 1, true, Math.PI * 0.65, Math.PI * 0.7), 0xa01848, { pos: [0, 1.2, -0.05] });
+  body.add(armor.build(opts));
+
+  for (const [s, a] of [[-1, ar], [1, al]] as const) {
+    const p = new PartBuilder();
+    p.add(dome(0.22 * bulk, 0.5), kind === 'boss' ? 0xf0b63a : light, { pos: [s * 0.03, 0.03, 0], rot: [0, 0, -s * 0.45] });
+    p.add(horn([[0, 0, 0], [s * 0.08, 0.14, 0], [s * 0.18, 0.22, 0]], 0.07 * bulk), 0xfdf3d8, { pos: [s * 0.1 * bulk, 0.18 * bulk, 0] });
+    a.shoulder.add(p.build(opts));
+    const f = new PartBuilder();
+    f.torus(0.14 * bulk, 0.035 * bulk, 0xf0b63a, { pos: [0, -spec.elbow * 0.62, 0.02], rot: [Math.PI / 2, 0, 0] });
+    if (kind === 'berserker') f.add(new THREE.CapsuleGeometry(0.035, 0.85, 4, 10), 0xff2d6f, { pos: [0, -spec.elbow * 0.9, 0.5], rot: [Math.PI / 2, 0, 0], glow: 2.6 });
+    if (kind === 'boss') f.ball(0.11, 0xff2d9a, { pos: [0, -spec.elbow * 0.9, 0.3], glow: 2.4 });
+    a.elbow.add(f.build(opts));
+  }
+  if (kind === 'shield') {
+    const sh = new PartBuilder();
+    const face = dome(1.02, 0.26);
+    sh.add(face, 0x2a4a80, { pos: [-0.55, -0.7, -0.2], rot: [Math.PI / 2, 0, 0], scale: [0.95, 1, 1.15] });
+    sh.torus(0.69, 0.06, 0xf0b63a, { pos: [-0.55, -0.7, 0.62], scale: [0.95, 1.14, 1] });
+    sh.torus(0.27, 0.045, 0x57e8ff, { pos: [-0.55, -0.7, 0.99], glow: 2 }, 6);
+    al.shoulder.add(sh.build(opts));
+  }
+  if (kind === 'boss') root.scale.setScalar(2.4);
+  return {
+    root, body,
+    armR: ar.shoulder, armL: al.shoulder, legR: lr.hip, legL: ll.hip,
+    kneeR: lr.knee, kneeL: ll.knee, elbowR: ar.elbow, elbowL: al.elbow,
+    material,
+  };
 }

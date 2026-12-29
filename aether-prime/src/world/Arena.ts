@@ -169,9 +169,12 @@ export class Arena {
 
   private pillar(b: PartBuilder, x: number, z: number, r: number, h: number, base = 0): void {
     this.world.addCyl(x, z, r, base, base + h);
-    b.cyl(r * 0.85, r * 0.9, h, STONE, { pos: [x, base + h / 2, z] }, 10);
-    b.cyl(r * 1.05, r * 1.15, 0.5, STONE_DARK, { pos: [x, base + 0.25, z] }, 10);
-    b.cyl(r * 1.15, r * 0.95, 0.5, TRIM, { pos: [x, base + h - 0.25, z] }, 10);
+    // Buikig geprofileerde zuil met voet en kapiteel.
+    const turn = (profile: [number, number][], color: number) =>
+      b.add(new THREE.LatheGeometry(profile.map(([k, y]) => new THREE.Vector2(k * r, y)), 20), color, { pos: [x, base, z] });
+    turn([[0.01, 0], [1.2, 0], [1.22, 0.22], [1.0, 0.36], [1.08, 0.52], [0.86, 0.66]], STONE_DARK);
+    turn([[0.86, 0.66], [0.94, h * 0.3], [0.92, h * 0.5], [0.76, h - 0.75]], STONE);
+    turn([[0.76, h - 0.75], [0.9, h - 0.6], [0.8, h - 0.5], [1.2, h - 0.2], [1.2, h], [0.01, h]], TRIM);
     b.torus(r * 0.9, 0.07, CYAN, { pos: [x, base + h * 0.62, z], rot: [Math.PI / 2, 0, 0], glow: 2 });
   }
 

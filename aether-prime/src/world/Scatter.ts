@@ -21,12 +21,15 @@ const at = (x: number, y: number, z: number, rx = 0, rz = 0) =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)).setPosition(x, y, z);
 
 function tree(): THREE.BufferGeometry {
+  const stem = new THREE.CatmullRomCurve3([[0, 0, 0], [0.25, 1.4, 0], [0.05, 2.8, 0.15], [0.45, 4.1, 0.1]].map((p) => new THREE.Vector3(...p)));
+  const cap = (r: number) => new THREE.SphereGeometry(r, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 0.62, 1);
   return mergeGeometries([
-    colored(new THREE.CylinderGeometry(0.22, 0.4, 2.4, 6), 0x4a2f4f, at(0, 1.2, 0)),
-    colored(new THREE.ConeGeometry(1.7, 2.6, 7), 0x1f6f78, at(0, 2.9, 0)),
-    colored(new THREE.ConeGeometry(1.3, 2.3, 7), 0x2a938c, at(0, 4.2, 0)),
-    colored(new THREE.ConeGeometry(0.85, 2.0, 7), 0x49c2a6, at(0, 5.4, 0)),
-    colored(new THREE.OctahedronGeometry(0.28), 0xff8ad8, at(0, 6.7, 0)),
+    colored(new THREE.TubeGeometry(stem, 10, 0.24, 7), 0x7a4a78, at(0, 0, 0)),
+    colored(cap(1.7), 0x17a3a0, at(0.45, 4.0, 0.1, 0.1, -0.12)),
+    colored(new THREE.CircleGeometry(1.65, 12).rotateX(Math.PI / 2), 0xffb0d8, at(0.45, 3.82, 0.1, 0.1, -0.12)),
+    colored(cap(0.85), 0x2fc4a8, at(-0.65, 2.5, 0.2, 0, 0.35)),
+    colored(cap(0.6), 0xe0569c, at(0.95, 1.7, -0.2, -0.2, -0.4)),
+    colored(new THREE.SphereGeometry(0.2, 8, 6), 0xffe27a, at(0.45, 5.05, 0.1)),
   ]);
 }
 
