@@ -1,8 +1,10 @@
 import './ui/style.css';
 import { Game } from './game';
+import { loadCharacters } from './core/characters';
 
 const root = document.getElementById('app')!;
 try {
+  await loadCharacters();
   const game = new Game(root);
   game.run();
   // Handig bij het debuggen in de browserconsole (alleen met ?debug).

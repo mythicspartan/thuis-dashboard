@@ -18,6 +18,8 @@ interface Singularity {
   level: number;
 }
 
+const RANGED_GRIP = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0));
+
 export class WeaponSystem {
   owned = new Set<ItemId>();
   xp = {} as Record<ItemId, number>;
@@ -117,6 +119,10 @@ export class WeaponSystem {
     }
     this.model = buildWeaponModel(this.current, this.level(this.current));
     hand.add(this.model);
+    // Vuurwapens wijzen bij het richten langs de onderarm; slagwapens staan dwars op de vuist.
+    // (De loop van een vuurwapen is langs -y gemodelleerd, de bovenkant langs +z.)
+    if (this.isRanged()) hand.quaternion.setFromRotationMatrix(RANGED_GRIP);
+    else hand.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
   }
 
   update(dt: number): void {

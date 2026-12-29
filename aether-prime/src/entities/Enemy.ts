@@ -2,8 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, flatDist, fromYaw, rand, yawOf } from '../core/math';
 import { disposeModel } from '../core/toon';
-import { Spring, keyframes } from '../core/spring';
-import { RUN, cycle } from '../core/cycle';
+import { Spring } from '../core/spring';
 import { buildEnemy, type EnemyKind, type EnemyModel } from './models';
 import { GRAVITY } from '../world/Arena';
 import type { Body } from '../world/World';
@@ -54,7 +53,10 @@ export class Enemy implements Body {
   private hasHit = false;
   private stuck = 0;
   private leapCooldown = 0;
-  private taunt = -1;
+  private taunt = 0;
+  private hitTime = 0;
+  private shootTime = 0;
+  private lastState = 'chase';
   private tauntWait = rand(2, 6);
   private wobble = new Spring();
   private tiltX = new Spring();
@@ -106,6 +108,7 @@ export class Enemy implements Body {
   jolt(from: THREE.Vector3 | undefined, strength: number): void {
     const k = (Math.min(1.6, 0.4 + strength / 40) / Math.sqrt(this.stats.mass)) * (this.kind === 'boss' ? 1.6 : 1);
     this.wobble.v -= 3.2 * k;
+    if (strength > 12) this.hitTime = 0.3;
     if (!from) return;
     const dir = this.pos.clone().sub(from).setY(0).normalize();
     const local = dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.yaw);
@@ -125,9 +128,6 @@ export class Enemy implements Body {
     root.rotation.order = 'YXZ';
     root.rotation.x = THREE.MathUtils.clamp(this.tiltX.to(0, 120, 10, dt), -0.55, 0.55);
     root.rotation.z = THREE.MathUtils.clamp(this.tiltZ.to(0, 120, 10, dt), -0.55, 0.55);
-    if (this.kind === 'berserker' && this.danceTime <= 0 && this.onGround) {
-      body.position.y += Math.abs(Math.cos(this.phase)) * 0.16 * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4);
-    }
   }
 
   dance(seconds: number): void {
@@ -146,7 +146,9 @@ export class Enemy implements Body {
   die(from: THREE.Vector3): void {
     this.dead = true;
     const away = this.pos.clone().sub(from).setY(0).normalize();
-    this.fall = { vel: away.multiplyScalar(9).setY(7), spin: 9, time: 0.55 };
+    const c = this.model.character;
+    this.fall = { vel: away.multiplyScalar(9).setY(7), spin: c ? 0 : 9, time: c ? 1.3 : 0.55 };
+    c?.animator.full('Death_A', { duration: 0.9, fade: 0.08 });
     this.model.material.emissive.setRGB(0.5, 0.5, 0.5);
   }
 
@@ -160,7 +162,14 @@ export class Enemy implements Body {
     this.model.armR.rotation.z -= dt * 6;
     this.model.armL.rotation.z += dt * 6;
     const ground = this.game.world.groundHeight(root.position.x, root.position.z, 0.3, root.position.y + 1);
-    root.position.y = Math.max(ground, root.position.y);
+    if (root.position.y <= ground) {
+      root.position.y = ground;
+      f.vel.multiplyScalar(Math.exp(-10 * dt));
+    }
+    if (this.model.character) {
+      root.rotation.x *= Math.exp(-8 * dt);
+      this.model.character.animator.update(dt);
+    }
     this.model.material.emissive.multiplyScalar(Math.exp(-6 * dt));
     return f.time > 0;
   }
@@ -305,7 +314,10 @@ export class Enemy implements Body {
       // Berserkers vuren ook lasers op afstand.
       if (this.kind === 'berserker' && dist > 8 && dist < 22 && this.cooldown <= 0) {
         this.cooldown = rand(2.5, 4);
-        if (this.game.world.lineOfSight(this.center(), player.center())) this.shoot(this.center(), 22, 7, 0xff2d6f);
+        if (this.game.world.lineOfSight(this.center(), player.center())) {
+          this.shoot(this.center(), 22, 7, 0xff2d6f);
+          this.shootTime = 0.45;
+        }
       }
     } else if (this.state === 'windup') {
       this.yaw = dampAngle(this.yaw, face, this.kind === 'shield' ? 2 : 8, dt);
@@ -352,7 +364,7 @@ export class Enemy implements Body {
   }
 
   protected animate(dt: number): void {
-    const { root, body, armR, armL, legR, legL } = this.model;
+    const { root, body, armR, armL } = this.model;
     root.position.copy(this.pos);
     root.rotation.y = this.yaw;
     if (this.kind === 'drone') body.position.y = 0.55;
@@ -360,93 +372,58 @@ export class Enemy implements Body {
     const grow = Math.min(1, this.age / 0.5);
     body.scale.setScalar(grow);
 
+    if (this.model.character) {
+      this.animateCharacter(dt);
+      return;
+    }
+    // Drone: klapperende vleugels, of wild tollen tijdens het dansen.
     if (this.danceTime > 0) {
       const t = this.age * 8 + this.phase;
       root.rotation.y = this.yaw + Math.sin(t * 0.25) * 2.5;
       body.rotation.z = Math.sin(t) * 0.25;
-      body.position.y = (this.kind === 'drone' ? 0.55 : 0) + Math.abs(Math.sin(t)) * 0.3;
-      armR.rotation.set(-2.6 + Math.sin(t) * 0.9, 0, -0.3);
-      armL.rotation.set(-2.6 - Math.sin(t) * 0.9, 0, 0.3);
-      legR.rotation.x = Math.max(0, Math.sin(t)) * -0.8;
-      legL.rotation.x = Math.max(0, -Math.sin(t)) * -0.8;
+      body.position.y = 0.55 + Math.abs(Math.sin(t)) * 0.3;
       return;
     }
-
     body.rotation.z = 0;
-    if (this.kind === 'drone') {
-      armR.rotation.z = Math.sin(this.age * 14) * 0.25;
-      armL.rotation.z = -Math.sin(this.age * 14) * 0.25;
-      body.rotation.x = clamp(this.vel.dot(this.forward()) * 0.05, -0.4, 0.4);
-      return;
-    }
-    const { kneeR, kneeL, elbowR, elbowL } = this.model;
+    armR.rotation.z = Math.sin(this.age * 14) * 0.25;
+    armL.rotation.z = -Math.sin(this.age * 14) * 0.25;
+    body.rotation.x = clamp(this.vel.dot(this.forward()) * 0.05, -0.4, 0.4);
+  }
+
+  private animateCharacter(dt: number): void {
+    const a = this.model.character!.animator;
     const speed = Math.hypot(this.vel.x, this.vel.z);
-    const heavy = this.kind !== 'berserker';
-    this.phase += dt * speed * (heavy ? 1.3 : 1.7);
-    const walk = clamp(speed / 4, 0, 1);
-    const s = Math.sin(this.phase) * walk;
-    const gait = this.phase;
-    const step = (keys: readonly number[], offset = 0) => cycle(gait + offset, keys) * walk * (heavy ? 0.65 : 1);
-    const c = Math.cos(this.phase);
-    const rest = 1 - walk;
-    const breathe = Math.sin(this.age * 2.4 + this.phase) * rest;
-    const air = !this.onGround;
-    const wind = this.state === 'windup';
-    const hit = this.state === 'attack';
-    const after = this.state === 'recover' ? Math.max(0, 1 - this.stateTime * 2.5) : 0;
-
-    const ease = (o: THREE.Object3D | undefined, axis: 'x' | 'y' | 'z', to: number, rate = 14) => {
-      if (o) o.rotation[axis] = damp(o.rotation[axis], to, rate, dt);
-    };
-    ease(legR, 'x', air ? -0.8 : wind ? -0.35 : hit ? 0.7 : step(RUN.leg), 22);
-    ease(legL, 'x', air ? 0.3 : wind ? 0.25 : hit ? -0.8 : step(RUN.leg, Math.PI), 22);
-    ease(kneeR, 'x', air ? 1.4 : wind ? 0.7 : 0.12 + step(RUN.knee), 22);
-    ease(kneeL, 'x', air ? 0.7 : wind ? 0.6 : 0.12 + step(RUN.knee, Math.PI), 22);
-
-    // Uithalen: ver naar achteren, dan snel door, en rustig terug.
     const shield = this.kind === 'shield';
-    ease(armR, 'x', wind ? -2.7 : hit ? -0.5 : after ? -0.2 : -s * 0.7 + breathe * 0.06, hit ? 30 : 12);
-    ease(armL, 'x', shield ? (wind ? -0.5 : breathe * 0.04) : wind ? -2.3 : hit ? -0.7 : after ? -0.2 : s * 0.7 - breathe * 0.06, hit ? 30 : 12);
-    ease(armR, 'z', -0.12 - rest * 0.08 - breathe * 0.05);
-    ease(armL, 'z', shield ? 0 : 0.12 + rest * 0.08 + breathe * 0.05);
-    ease(elbowR, 'x', wind ? -1.6 : hit ? -0.1 : -0.35 - walk * 0.6, hit ? 30 : 12);
-    ease(elbowL, 'x', wind ? -1.4 : hit ? -0.1 : -0.35 - walk * 0.6, hit ? 30 : 12);
-
-    ease(body, 'y', wind ? -0.6 : hit ? 0.55 : after ? 0.3 : s * 0.16, hit ? 28 : 10);
-    ease(body, 'x', wind ? -0.22 : hit ? 0.42 : (heavy ? 0.04 : clamp(speed * 0.045, 0, 0.35)) + breathe * 0.02, 14);
-    body.rotation.z = Math.cos(this.phase) * 0.07 * walk * (heavy ? 1.4 : 1) + Math.sin(this.age * 1.1 + this.phase) * 0.03 * rest;
-    body.position.y = (heavy ? Math.abs(c) * 0.09 * walk : step(RUN.bob)) + breathe * 0.025;
-
-    // Brullen bij het verschijnen, en af en toe de speler uitdagen.
-    let roar = this.age < 1.3 ? keyframes(this.age / 1.3, [[0.2, 0], [0.45, 1], [0.8, 1], [1, 0]]) : 0;
-    if (this.state === 'chase' && this.onGround && this.stun <= 0) this.tauntWait -= dt;
-    if (this.tauntWait <= 0 && this.taunt < 0 && speed < 1.5) this.taunt = 0;
-    if (this.taunt >= 0) {
-      this.taunt += dt;
-      roar = Math.max(roar, keyframes(this.taunt / 1.1, [[0, 0], [0.2, 1], [0.8, 1], [1, 0]]));
-      if (this.taunt > 1.1 || wind || hit) {
-        this.taunt = -1;
+    const attacking = this.state === 'windup' || this.state === 'attack' || this.state === 'recover';
+    const fresh = this.state === 'windup' && this.lastState !== 'windup';
+    this.lastState = this.state;
+    this.hitTime = Math.max(0, this.hitTime - dt);
+    this.shootTime = Math.max(0, this.shootTime - dt);
+    this.taunt = Math.max(0, this.taunt - dt);
+    if (this.state === 'chase' && this.onGround && speed < 1.5) {
+      this.tauntWait -= dt;
+      if (this.tauntWait <= 0) {
+        this.taunt = 1.2;
         this.tauntWait = rand(5, 11);
       }
     }
-    if (roar > 0) {
-      const shake = Math.sin(this.age * 38) * 0.08 * roar;
-      armR.rotation.x += (-1.1 - armR.rotation.x) * roar;
-      armR.rotation.z += (-1.25 + shake - armR.rotation.z) * roar;
-      if (!shield) {
-        armL.rotation.x += (-1.1 - armL.rotation.x) * roar;
-        armL.rotation.z += (1.25 - shake - armL.rotation.z) * roar;
-      }
-      body.rotation.x += (-0.3 - body.rotation.x) * roar;
-      if (elbowR) elbowR.rotation.x += (-1.2 - elbowR.rotation.x) * roar;
-      if (elbowL) elbowL.rotation.x += (-1.2 - elbowL.rotation.x) * roar;
+
+    const legs = speed > 4 ? 'Running_A' : speed > 0.5 ? 'Walking_A' : 'Idle';
+    const pace = speed > 4 ? speed / 7 : speed > 0.5 ? speed / 2.4 : 1;
+    if (this.danceTime > 0) a.full('Cheer', { speed: 1.4 });
+    else if (this.stun > 0 || !this.onGround) a.full(this.onGround ? 'Hit_A' : 'Jump_Idle', { speed: 1.6 });
+    else if (attacking) {
+      // Eén doorlopende zwaai: de klap valt als de aanval ingaat.
+      const windup = shield ? 0.75 : 0.35;
+      a.full(shield ? '2H_Melee_Attack_Chop' : '1H_Melee_Attack_Slice_Horizontal', { duration: windup * 2.1, fade: 0.08, restart: fresh });
+    } else if (this.age < 1.3) a.full('Taunt', { duration: 1.3, fade: 0.05 });
+    else if (this.taunt > 0 && speed < 1.5) a.full('Taunt', { duration: 1.2 });
+    else {
+      a.lower(legs, { speed: pace });
+      if (this.hitTime > 0) a.upper('Hit_A', { duration: 0.3, fade: 0.05 });
+      else if (this.shootTime > 0) a.upper('Spellcast_Shoot', { duration: 0.45, fade: 0.08 });
+      else a.upper(shield ? 'Blocking' : legs, { speed: shield ? 1 : pace });
     }
-    // Versuft: armen maaien en het lijf tolt.
-    if (this.stun > 0) {
-      const t = this.age * 14;
-      armR.rotation.x = -1.4 + Math.sin(t) * 1.1;
-      if (!shield) armL.rotation.x = -1.4 + Math.cos(t) * 1.1;
-      body.rotation.z = Math.sin(t * 0.5) * 0.22;
-    }
+    a.update(dt);
   }
 }

@@ -224,6 +224,6 @@ export class PartBuilder {
 /** Geeft geometrie vrij van een met PartBuilder gebouwd model (materialen zijn gedeeld). */
 export function disposeModel(obj: THREE.Object3D): void {
   obj.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.geometry.dispose();
+    if (o instanceof THREE.Mesh && !o.geometry.userData.shared) o.geometry.dispose();
   });
 }

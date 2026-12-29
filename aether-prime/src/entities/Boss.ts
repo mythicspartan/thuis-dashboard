@@ -1,6 +1,6 @@
 // Overlord Malakor: grondslag, orb-salvo's, stormloop, drones oproepen en (bij razernij) meteoren.
 import * as THREE from 'three';
-import { clamp, damp, dampAngle, fromYaw, pick, rand, yawOf } from '../core/math';
+import { dampAngle, fromYaw, pick, rand, yawOf } from '../core/math';
 import { Enemy } from './Enemy';
 import type { Game } from '../game';
 
@@ -161,40 +161,30 @@ export class Boss extends Enemy {
     this.meteors = this.meteors.filter((m) => m.time > 0);
   }
 
+  private shown = '';
+
   protected animate(dt: number): void {
-    const { root, body, armR, armL, legR, legL } = this.model;
+    const { root, body, character } = this.model;
+    const a = character!.animator;
     root.position.copy(this.pos);
     root.rotation.y = this.yaw;
-    const grow = Math.min(1, this.age / 0.7);
-    body.scale.setScalar(grow);
-    if (this.danceTime > 0) {
-      const t = this.age * 6;
-      body.rotation.z = Math.sin(t) * 0.18;
-      armR.rotation.x = -2.5 + Math.sin(t) * 0.7;
-      armL.rotation.x = -2.5 - Math.sin(t) * 0.7;
-      return;
-    }
-    body.rotation.z = 0;
+    body.scale.setScalar(Math.min(1, this.age / 0.7));
     const speed = Math.hypot(this.vel.x, this.vel.z);
-    const s = Math.sin(this.age * 6) * clamp(speed / 3, 0, 1);
-    legR.rotation.x = s * 0.6;
-    legL.rotation.x = -s * 0.6;
-    let r = -s * 0.4;
-    let l = s * 0.4;
-    let lean = 0;
-    if (this.state === 'windup') {
-      if (this.attack === 'charge') lean = 0.4;
-      else r = l = -2.9;
-    } else if (this.state === 'attack') {
-      if (this.attack === 'volley') r = l = -1.5 + Math.sin(this.stateTime * 30) * 0.15;
-      else if (this.attack === 'slam') {
-        r = l = -0.5;
-        lean = 0.45;
-      } else if (this.attack === 'charge') lean = 0.55;
-      else r = l = -2.9;
-    }
-    armR.rotation.x = damp(armR.rotation.x, r, 12, dt);
-    armL.rotation.x = damp(armL.rotation.x, l, 12, dt);
-    body.rotation.x = damp(body.rotation.x, lean, 10, dt);
+    const phase = `${this.state}:${this.attack}`;
+    const fresh = phase !== this.shown;
+    this.shown = phase;
+    const busy = this.state === 'windup' || this.state === 'attack';
+    if (this.danceTime > 0) a.full('Cheer', { speed: 1 });
+    else if (this.age < 1.6) a.full('Taunt', { duration: 1.6 });
+    else if (busy && this.attack === 'charge') a.full(this.state === 'windup' ? 'Taunt' : 'Running_A', { speed: 1.5 });
+    else if (busy && this.attack === 'slam') {
+      // Start bij het ophalen; de klap valt als de aanval ingaat.
+      if (this.state === 'windup') a.full('2H_Melee_Attack_Chop', { duration: (this.enraged ? 0.63 : 0.9) * 2, restart: fresh });
+    } else if (busy && this.attack === 'volley') {
+      a.full(this.state === 'windup' ? 'Spellcasting' : 'Spellcast_Shoot', { speed: this.state === 'windup' ? 1 : 3 });
+    } else if (busy) a.full('Spellcast_Raise', { duration: 1.1, restart: fresh && this.state === 'windup' });
+    else if (speed > 0.5) a.full('Walking_A', { speed: speed / 5 });
+    else a.full('Idle');
+    a.update(dt);
   }
 }

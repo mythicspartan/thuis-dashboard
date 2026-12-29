@@ -52,4 +52,5 @@ Een controller wordt herkend zodra je een knop indrukt. De bediening is getest m
 - Acht pilaren en zes muurtjes kunnen kapot en komen terug na een golf.
 - Materialen zijn fysiek gebaseerd (`core/surfaces.ts`, `core/environment.ts`): reliëf, glans en weerspiegeling, alles in code gemaakt. Geen getekende randlijnen.
 - Vijanden hebben knieën en ellebogen en tuimelen weg voordat ze uit elkaar spatten.
-- Personages zijn doorlopende, meebuigende lichamen (`core/skin.ts`) met harde pantserdelen erop.
+
+- Kael en de Titanen zijn geanimeerde personages van [KayKit](https://www.kaylousberg.com) door Kay Lousberg (CC0, zie `src/assets/models/LICENSE-KayKit.txt`). `core/characters.ts` mengt de animaties per boven- en onderlijf. Opnieuw snoeien uit de bronpakketten: `node scripts/trim-models.mjs <map met de twee gekloonde KayKit-repo's>`.

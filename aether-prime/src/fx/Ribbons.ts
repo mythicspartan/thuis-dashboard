@@ -1,6 +1,5 @@
-// Linten: het spoor achter een wapenzwaai en Kaels wapperende sjaals.
+// Het lichtspoor achter een wapenzwaai.
 import * as THREE from 'three';
-import { makeToonMaterial } from '../core/toon';
 
 function ribbonGeometry(count: number, colored: boolean): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
@@ -62,65 +61,5 @@ export class SwingTrail {
     });
     this.mesh.geometry.setDrawRange(0, Math.max(0, this.points.length - 1) * 6);
     pos.needsUpdate = col.needsUpdate = true;
-  }
-}
-
-const LINKS = 9;
-const SEGMENT = 0.15;
-
-/** Verlet-ketting die als stoffen lint wordt getekend. */
-export class Scarf {
-  readonly mesh: THREE.Mesh;
-  private pos = Array.from({ length: LINKS }, () => new THREE.Vector3());
-  private prev = Array.from({ length: LINKS }, () => new THREE.Vector3());
-  private ready = false;
-
-  constructor(scene: THREE.Scene, color: number, private phase: number) {
-    const mat = makeToonMaterial(color, false);
-    mat.side = THREE.DoubleSide;
-    mat.emissive.set(color).multiplyScalar(0.12);
-    this.mesh = new THREE.Mesh(ribbonGeometry(LINKS, false), mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = true;
-    scene.add(this.mesh);
-  }
-
-  update(dt: number, time: number, anchor: THREE.Vector3, forward: THREE.Vector3, floor: number): void {
-    if (!this.ready || this.pos[0].distanceTo(anchor) > 3) {
-      this.ready = true;
-      this.pos.forEach((p, i) => p.copy(anchor).addScaledVector(forward, -i * SEGMENT * 0.6).setY(anchor.y - i * SEGMENT * 0.8));
-      this.pos.forEach((p, i) => this.prev[i].copy(p));
-    }
-    const h = Math.min(dt, 1 / 40);
-    this.pos[0].copy(anchor);
-    const side = new THREE.Vector3(-forward.z, 0, forward.x);
-    for (let i = 1; i < LINKS; i++) {
-      const p = this.pos[i];
-      const v = p.clone().sub(this.prev[i]).multiplyScalar(0.9);
-      this.prev[i].copy(p);
-      p.add(v);
-      p.y -= 7 * h * h;
-      p.addScaledVector(forward, -(3 + Math.sin(time * 7 + i * 0.8 + this.phase)) * h * h);
-      p.addScaledVector(side, Math.sin(time * 5 + i + this.phase) * 2.2 * h * h);
-    }
-    for (let k = 0; k < 2; k++) {
-      for (let i = 1; i < LINKS; i++) {
-        const p = this.pos[i];
-        // Achter de rug en boven de vloer blijven.
-        const front = (p.x - anchor.x) * forward.x + (p.z - anchor.z) * forward.z;
-        if (front > -0.02) p.addScaledVector(forward, -front - 0.02);
-        p.y = Math.max(p.y, floor + 0.04);
-        const d = p.clone().sub(this.pos[i - 1]);
-        p.copy(this.pos[i - 1]).addScaledVector(d.normalize(), SEGMENT);
-      }
-    }
-    const attr = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-    this.pos.forEach((p, i) => {
-      const w = 0.13 * (1 - (i / LINKS) * 0.55);
-      attr.setXYZ(i * 2, p.x - side.x * w, p.y, p.z - side.z * w);
-      attr.setXYZ(i * 2 + 1, p.x + side.x * w, p.y, p.z + side.z * w);
-    });
-    attr.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
   }
 }
