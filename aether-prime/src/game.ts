@@ -29,6 +29,9 @@ import { makeEnvironment } from './core/environment';
 import { GodRaysPass } from './post/GodRays';
 import { Scatter } from './world/Scatter';
 
+import { buildEnemy } from './entities/models';
+import { disposeModel } from './core/toon';
+
 const SUN_DIR = new THREE.Vector3(0.42, 0.36, 0.83).normalize();
 
 export type State = 'start' | 'playing' | 'paused' | 'shop' | 'gameover' | 'victory';
@@ -137,6 +140,8 @@ export class Game {
     this.ui = new UI(this, root);
     this.weapons = new WeaponSystem(this);
     this.waves = new Waves(this);
+    // Vijandlichamen alvast opbouwen, zodat de eerste verschijning niet hapert.
+    for (const kind of ['berserker', 'shield', 'drone', 'boss'] as const) disposeModel(buildEnemy(kind).root);
     this.gamepad = new GamepadControls(this);
     this.touch = new TouchControls(this, root);
     this.input.onDeviceChange = () => this.ui.deviceChanged();
