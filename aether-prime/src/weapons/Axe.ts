@@ -14,6 +14,7 @@ export class Axe {
   private combo = 0;
   private comboWindow = 0;
   private cooldown = 0;
+  private buffered = false;
   private flight: THREE.Group | null = null;
   private vel = new THREE.Vector3();
   private travelled = 0;
@@ -37,7 +38,12 @@ export class Axe {
   }
 
   attack(): void {
-    if (this.cooldown > 0) return;
+    if (this.cooldown > 0) {
+      // Een klik vlak voor het einde van een slag telt voor de volgende.
+      if (this.cooldown < 0.2) this.buffered = true;
+      return;
+    }
+    this.buffered = false;
     const { player, audio } = this.game;
     if (this.state !== 'held') {
       // Zonder bijl: snelle vuistslag.
@@ -50,7 +56,7 @@ export class Axe {
     if (this.comboWindow <= 0) this.combo = 0;
     const step = this.combo % 3;
     this.combo++;
-    const duration = step === 2 ? 0.55 : 0.34;
+    const duration = step === 2 ? 0.58 : 0.38;
     this.cooldown = duration * 0.9;
     this.comboWindow = duration + 0.45;
     player.play((['slash1', 'slash2', 'slash3'] as const)[step], duration);
@@ -160,9 +166,11 @@ export class Axe {
   update(dt: number): void {
     this.cooldown -= dt;
     this.comboWindow -= dt;
+    if (this.buffered && this.cooldown <= 0) this.attack();
     if (this.pending) {
       this.pending.time -= dt;
       if (this.pending.time <= 0) {
+        this.game.player.lunge(this.pending.step === 2 ? 11 : 7);
         const step = this.pending.step;
         this.pending = null;
         this.strike(step);

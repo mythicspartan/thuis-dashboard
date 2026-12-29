@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { AudioSystem } from './core/audio';
 import { Input } from './core/input';
+import { GamepadControls } from './core/gamepad';
+import { TouchControls } from './core/touch';
 import { PartBuilder } from './core/toon';
 import { pick, rand, randInt, segDistance } from './core/math';
 import { Arena, VENDOR_POS, type Crate } from './world/Arena';
@@ -66,6 +68,10 @@ export class Game {
   kills = 0;
   bloomEnabled = true;
   private checkpoint = 0;
+  private gamepad: GamepadControls;
+  private touch: TouchControls;
+  /** Telefoon of tablet: lichtere grafische instellingen. */
+  private mobile = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   private grade = createGradePass();
   private ambience: Ambience;
   private hitStop = 0;
@@ -78,7 +84,8 @@ export class Game {
 
   constructor(root: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobile ? 1.25 : 1.5));
+    this.bloomEnabled = !this.mobile;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     root.appendChild(this.renderer.domElement);
@@ -87,7 +94,7 @@ export class Game {
     this.scene.add(new THREE.HemisphereLight(0xb9c4ff, 0x4a2a66, 1.35));
     this.sun.position.set(22, 40, -16);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(this.mobile ? 1024 : 2048);
     const c = this.sun.shadow.camera;
     c.left = c.bottom = -28;
     c.right = c.top = 28;
@@ -117,6 +124,9 @@ export class Game {
     this.ui = new UI(this, root);
     this.weapons = new WeaponSystem(this);
     this.waves = new Waves(this);
+    this.gamepad = new GamepadControls(this);
+    this.touch = new TouchControls(this, root);
+    this.input.onDeviceChange = () => this.ui.deviceChanged();
 
     this.input.onLockLost = () => {
       if (this.state === 'playing') this.pause();
@@ -158,6 +168,11 @@ export class Game {
 
   start(): void {
     this.audio.start();
+    if (this.input.device === 'touch') {
+      // Volledig scherm en liggend, waar de browser dat toestaat.
+      const lock = () => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+      document.documentElement.requestFullscreen?.().then(lock).catch(() => {});
+    }
     this.player.reset();
     this.player.updateCamera(1);
     this.resume();
@@ -265,6 +280,7 @@ export class Game {
     if (bonus > 0 && source !== 'disco') this.weapons.addXp('disco', Math.min(bonus, dealt));
 
     if (o.knock) e.push(o.knock);
+    if (!o.quiet) e.jolt(o.from ?? this.player.pos, dmg);
     if (o.launch) e.launch(o.launch);
     if (!o.quiet) {
       e.flash = 0.8;
@@ -376,7 +392,8 @@ export class Game {
       const along = to.dot(dir);
       if (along < playerAlong + 0.5 || along > best) continue;
       // Lichte richthulp: de straal hoeft de vijand maar net te schampen.
-      if (to.addScaledVector(dir, -along).length() < e.radius + 0.35) best = along;
+      const assist = this.input.device === 'mouse' ? 0.35 : 1.4;
+      if (to.addScaledVector(dir, -along).length() < e.radius + assist) best = along;
     }
     if (best < playerAlong + 1) best = playerAlong + 8;
     return origin.clone().addScaledVector(dir, best);
@@ -387,7 +404,7 @@ export class Game {
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + 40);
     const bonus = 40 + wave * 20;
     this.bolts += bonus;
-    this.ui.banner(`GOLF ${wave} VERSLAGEN!`, `+${bonus} Bolts bonus — bezoek Gorgon of druk op G voor de volgende golf`);
+    this.ui.banner(`GOLF ${wave} VERSLAGEN!`, `+${bonus} Bolts bonus — bezoek Gorgon of start zelf de volgende golf`);
     this.audio.levelUp();
   }
 
@@ -414,6 +431,7 @@ export class Game {
     this.hurtFx = Math.max(0, this.hurtFx - realDt * 2.2);
     this.comboTime -= dt;
     this.time += dt;
+    this.gamepad.update(realDt);
     const playing = this.state === 'playing';
     if (playing) {
       const alive = this.player.hp > 0;
@@ -469,6 +487,7 @@ export class Game {
     this.sun.position.set(this.player.pos.x + 22, 40, this.player.pos.z - 16);
     this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
     this.ui.update();
+    this.touch.update();
     this.input.endFrame();
   }
 

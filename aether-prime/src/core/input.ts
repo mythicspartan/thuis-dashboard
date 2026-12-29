@@ -1,8 +1,17 @@
-// Toetsenbord + muis. Gebruikt Pointer Lock; valt terug op "vrij kijken" als dat geblokkeerd is.
+// Toetsenbord, muis en virtuele invoer van controller en aanraakscherm.
+// Muis: Gebruikt Pointer Lock; valt terug op "vrij kijken" als dat geblokkeerd is.
+export type Device = 'mouse' | 'pad' | 'touch';
+type Source = 'pad' | 'touch';
+
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
-  mouseDown = [false, false, false];
+  private mouse = [false, false, false];
+  private held: Record<Source, Set<string>> = { pad: new Set(), touch: new Set() };
+  private sticks: Record<Source, [number, number]> = { pad: [0, 0], touch: [0, 0] };
+  /** Laatst gebruikte invoermiddel; bepaalt uitleg, hulpknoppen en richthulp. */
+  device: Device = window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'mouse';
+  onDeviceChange: () => void = () => {};
   private clicked = [false, false, false];
   dx = 0;
   dy = 0;
@@ -29,10 +38,12 @@ export class Input {
         this.lock();
         return;
       }
-      this.mouseDown[e.button] = true;
+      this.mouse[e.button] = true;
       this.clicked[e.button] = true;
     });
-    window.addEventListener('mouseup', (e) => (this.mouseDown[e.button] = false));
+    window.addEventListener('mouseup', (e) => (this.mouse[e.button] = false));
+    window.addEventListener('pointerdown', (e) => this.setDevice(e.pointerType === 'touch' ? 'touch' : 'mouse'), true);
+    window.addEventListener('keydown', () => this.setDevice('mouse'));
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
       if (!this.active || (!this.locked && !this.fallback)) return;
@@ -57,6 +68,42 @@ export class Input {
     });
   }
 
+  setDevice(device: Device): void {
+    if (device === this.device) return;
+    this.device = device;
+    this.onDeviceChange();
+  }
+
+  /** Virtuele knop: een toetscode of 'Mouse0' / 'Mouse2'. */
+  set(source: Source, code: string, on: boolean): void {
+    const held = this.held[source];
+    if (on && !held.has(code)) {
+      if (code.startsWith('Mouse')) this.clicked[Number(code[5])] = true;
+      else this.pressed.add(code);
+    }
+    if (on) held.add(code);
+    else held.delete(code);
+  }
+
+  setMove(source: Source, x: number, y: number): void {
+    this.sticks[source] = [x, y];
+  }
+
+  releaseSource(source: Source): void {
+    this.held[source].clear();
+    this.sticks[source] = [0, 0];
+  }
+
+  /** Analoge loopinvoer: x = rechts, y = achteruit. */
+  get stick(): [number, number] {
+    const { pad, touch } = this.sticks;
+    return [pad[0] + touch[0], pad[1] + touch[1]];
+  }
+
+  get mouseDown(): boolean[] {
+    return this.mouse.map((down, i) => down || this.held.pad.has(`Mouse${i}`) || this.held.touch.has(`Mouse${i}`));
+  }
+
   get locked(): boolean {
     return document.pointerLockElement === this.element;
   }
@@ -65,7 +112,7 @@ export class Input {
   private userAsked = false;
 
   lock(): void {
-    if (this.fallback || this.locked) return;
+    if (this.fallback || this.locked || this.device !== 'mouse') return;
     this.userAsked = navigator.userActivation?.isActive ?? true;
     try {
       const result = this.element.requestPointerLock() as unknown as Promise<void> | undefined;
@@ -86,7 +133,7 @@ export class Input {
   }
 
   isDown(code: string): boolean {
-    return this.down.has(code);
+    return this.down.has(code) || this.held.pad.has(code) || this.held.touch.has(code);
   }
   wasPressed(code: string): boolean {
     return this.pressed.has(code);
@@ -103,7 +150,9 @@ export class Input {
 
   reset(): void {
     this.down.clear();
-    this.mouseDown = [false, false, false];
+    this.mouse = [false, false, false];
+    this.releaseSource('pad');
+    this.releaseSource('touch');
     this.endFrame();
   }
 }

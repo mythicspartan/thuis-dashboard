@@ -24,6 +24,29 @@ const CONTROLS = `
   <b>Esc / P · M</b><span>pauze · geluid aan/uit</span>
 </div>`;
 
+const PAD_CONTROLS = `
+<div class="controls">
+  <b>Linkerstick</b><span>lopen en rennen</span>
+  <b>Rechterstick</b><span>rondkijken</span>
+  <b>A / ✕</b><span>springen · jetpack · zweven</span>
+  <b>B / ○</b><span>dodge-rol</span>
+  <b>RT · LT</b><span>aanvallen · speciaal</span>
+  <b>Y / △</b><span>volgend wapen (ook D-pad links/rechts)</span>
+  <b>LB · RB</b><span>Disco-Drone · Mini-Bot Zwerm</span>
+  <b>X / □</b><span>winkel bij Gorgon</span>
+  <b>D-pad omhoog</b><span>volgende golf</span>
+  <b>Start</b><span>pauze</span>
+</div>`;
+
+const TOUCH_CONTROLS = `
+<div class="controls">
+  <b>Linkerduim</b><span>slepen om te lopen</span>
+  <b>Rechterduim</b><span>vegen om rond te kijken (ook op de aanvalsknop)</span>
+  <b>Aanval · Speciaal</b><span>slaan of schieten · bijl gooien, sprongslag</span>
+  <b>Spring · Dodge</b><span>twee keer springen voor de jetpack</span>
+  <b>Balk bovenin</b><span>tik om van wapen te wisselen of een gadget te gebruiken</span>
+</div>`;
+
 const HUD_ITEMS: ItemId[] = ['axe', 'blaster', 'shotgun', 'hammer', 'disco', 'spiders'];
 
 export class UI {
@@ -56,7 +79,7 @@ export class UI {
       <canvas id="radar" width="150" height="150"></canvas>
       <div id="boss" class="hidden"><div class="name">OVERLORD MALAKOR</div><div class="bar boss"><div class="ghost" data-id="bossGhost"></div><div data-id="bossHp"></div></div></div>
       <div id="banner"><h2 data-id="bannerTitle"></h2><p data-id="bannerSub"></p></div>
-      <div id="prompt" class="hidden"><kbd>E</kbd> Praat met Gorgon de Smid</div>
+      <div id="prompt" class="hidden"><kbd data-id="promptKey">E</kbd> Praat met Gorgon de Smid</div>
       <div id="hint" class="hidden"></div>
       <div id="weaponbar"></div>`;
     root.appendChild(this.hud);
@@ -75,6 +98,14 @@ export class UI {
       slot.innerHTML = `<kbd>${def.key}</kbd><div class="icon">${ICONS[id]}</div><div class="label-name">${def.name}</div>
         <div class="lvl"></div><div class="bar xp"><div></div></div><div class="cool"></div>`;
       bar.appendChild(slot);
+      // Op een aanraakscherm zijn de vakjes knoppen.
+      slot.addEventListener('pointerdown', (e) => {
+        if (game.input.device !== 'touch' || game.state !== 'playing') return;
+        e.preventDefault();
+        if (id === 'disco') game.weapons.gadgets.throwDisco();
+        else if (id === 'spiders') game.weapons.gadgets.releaseSpiders();
+        else game.weapons.select(id);
+      });
       this.slots.set(id, {
         root: slot,
         level: slot.querySelector('.lvl')!,
@@ -158,10 +189,10 @@ export class UI {
         <h1 class="logo">AETHER<span>PRIME</span></h1>
         <p class="sub">Kael en Bolt tegen Overlord Malakor</p>
         <p>Overleef ${Waves.total - 1} golven Cyber-Titanen, verzamel Bolts, laat je wapens evolueren en versla Malakor.</p>
-        ${CONTROLS}
+        ${this.controls()}
         <button data-action="start">▶ Start het avontuur</button></div>`;
     } else if (screen === 'paused') {
-      this.screen.innerHTML = `<div class="card"><h1>PAUZE</h1>${CONTROLS}
+      this.screen.innerHTML = `<div class="card"><h1>PAUZE</h1>${this.controls()}
         <button data-action="resume">▶ Verder spelen</button>
         <div class="row"><button class="small" data-action="mute">Geluid: ${g.audio.muted ? 'uit' : 'aan'}</button>
         <button class="small" data-action="bloom">Gloed-effect: ${g.bloomEnabled ? 'aan' : 'uit'}</button>
@@ -191,6 +222,40 @@ export class UI {
         <p>Vijanden verslagen: <b>${g.kills}</b> · Bolts over: <b>${g.bolts}</b></p>
         <button data-action="new">↻ Nieuw avontuur</button></div>`;
     } else this.screen.innerHTML = '';
+    if (screen && this.game.input.device === 'pad') this.moveFocus(0);
+  }
+
+  private controls(): string {
+    const device = this.game.input.device;
+    return device === 'pad' ? PAD_CONTROLS : device === 'touch' ? TOUCH_CONTROLS : CONTROLS;
+  }
+
+  deviceChanged(): void {
+    if (this.current === 'start' || this.current === 'paused') this.show(this.current);
+  }
+
+  /** Menunavigatie met de controller. */
+  moveFocus(step: number): void {
+    const buttons = [...this.screen.querySelectorAll<HTMLElement>('[data-action]')];
+    if (!buttons.length) return;
+    let i = buttons.findIndex((b) => b.classList.contains('focus'));
+    i = i < 0 ? 0 : (i + step + buttons.length) % buttons.length;
+    buttons.forEach((b, n) => b.classList.toggle('focus', n === i));
+    buttons[i].scrollIntoView({ block: 'nearest' });
+  }
+
+  activateFocus(): void {
+    const button = this.screen.querySelector<HTMLElement>('[data-action].focus');
+    if (!button) {
+      this.moveFocus(0);
+      return;
+    }
+    const index = [...this.screen.querySelectorAll('[data-action]')].indexOf(button);
+    button.click();
+    // Na een aankoop wordt het scherm opnieuw getekend: houd dezelfde knop vast.
+    if (this.current === 'shop') {
+      this.screen.querySelectorAll<HTMLElement>('[data-action]').forEach((b, n) => b.classList.toggle('focus', n === index));
+    }
   }
 
   banner(title: string, sub = ''): void {
@@ -279,16 +344,18 @@ export class UI {
     this.text(this.el.wave, w.index === 0 ? 'VERKEN DE ARENA' : `GOLF ${w.index} / ${Waves.total}`);
     this.text(
       this.el.waveInfo,
-      w.active ? `Vijanden: ${w.remaining}` : w.index < Waves.total ? `Volgende golf over ${Math.max(0, Math.ceil(w.countdown))}s  [G]` : '',
+      w.active ? `Vijanden: ${w.remaining}` : w.index < Waves.total ? `Volgende golf over ${Math.max(0, Math.ceil(w.countdown))}s${g.input.device === 'mouse' ? '  [G]' : ''}` : '',
     );
     this.el.boss.classList.toggle('hidden', !g.boss);
     if (g.boss) this.el.bossHp.style.width = this.el.bossGhost.style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp) * 100}%`;
     [...this.el.pips.children].forEach((pip, i) => {
       pip.className = i < w.index - (w.active ? 1 : 0) ? 'done' : w.active && i === w.index - 1 ? 'now' : '';
     });
-    this.el.prompt.classList.toggle('hidden', !(g.state === 'playing' && g.nearVendor()));
-    const unlocked = !g.input.locked && !g.input.fallback;
-    this.el.hint.classList.toggle('hidden', !(g.state === 'playing' && (unlocked || (g.input.fallback && g.time % 20 < 6))));
+    this.el.prompt.classList.toggle('hidden', !(g.state === 'playing' && g.nearVendor() && g.input.device !== 'touch'));
+    this.text(this.el.promptKey, g.input.device === 'pad' ? 'X' : 'E');
+    const mouse = g.input.device === 'mouse';
+    const unlocked = mouse && !g.input.locked && !g.input.fallback;
+    this.el.hint.classList.toggle('hidden', !(g.state === 'playing' && (unlocked || (mouse && g.input.fallback && g.time % 20 < 6))));
     this.text(this.el.hint, unlocked ? 'Klik op het beeld om de muis vast te zetten' : 'Vrij-kijkmodus: beweeg de muis of gebruik de pijltjestoetsen');
     this.el.crosshair.classList.toggle('melee', !g.weapons.isRanged());
     if (this.bannerTimer && this.game.time > this.bannerTimer) {

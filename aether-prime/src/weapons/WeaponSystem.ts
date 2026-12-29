@@ -1,6 +1,6 @@
 // Inventaris, XP/levels, wapenmodel in de hand en de aanvallen van blaster, shotgun en hamer.
 import * as THREE from 'three';
-import { rand } from '../core/math';
+import { dampAngle, rand, yawOf } from '../core/math';
 import { PartBuilder, disposeModel } from '../core/toon';
 import type { Game } from '../game';
 import { Axe } from './Axe';
@@ -133,6 +133,7 @@ export class WeaponSystem {
     const primary = input.mouseDown[0] || input.wasClicked(0);
     const secondary = input.wasClicked(2);
     const busy = this.game.player.dodgeTime > 0;
+    if (primary && !this.isRanged() && input.device !== 'mouse') this.faceNearestEnemy(dt);
     if (this.isRanged() && (input.mouseDown[0] || input.mouseDown[2])) this.game.player.aiming = Math.max(this.game.player.aiming, 0.5);
 
     if (!busy) {
@@ -155,6 +156,21 @@ export class WeaponSystem {
       this.growTime = Math.max(0, this.growTime - dt);
       this.model.scale.setScalar(1 + Math.sin(this.growTime * 10) * this.growTime * 0.9);
     }
+  }
+
+  /** Zonder muis draait Kael bij melee vanzelf naar de dichtstbijzijnde vijand. */
+  private faceNearestEnemy(dt: number): void {
+    const player = this.game.player;
+    let best = 5.5;
+    let yaw: number | null = null;
+    for (const e of this.game.enemies) {
+      const d = e.pos.distanceTo(player.pos) - e.radius;
+      if (!e.dead && d < best) {
+        best = d;
+        yaw = yawOf(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+      }
+    }
+    if (yaw !== null) player.camYaw = dampAngle(player.camYaw, yaw, 14, dt);
   }
 
   private muzzle(): { from: THREE.Vector3; dir: THREE.Vector3 } {

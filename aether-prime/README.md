@@ -28,3 +28,19 @@ in de browser kunt openen.
 
 Voeg `?debug` aan de URL toe om het `game`-object in de console te gebruiken.
 Zie `ARCHITECTUUR.md` voor de opbouw.
+
+## Controller en telefoon
+
+| Actie | Controller (Xbox / PlayStation) | Aanraakscherm |
+|---|---|---|
+| Lopen | linkerstick | slepen met de linkerduim |
+| Rondkijken | rechterstick | vegen rechts (ook op AANVAL) |
+| Springen / jetpack | A / ✕ | SPRING |
+| Dodge | B / ○ | DODGE |
+| Aanvallen · speciaal | RT · LT | AANVAL · SPECIAAL |
+| Wapen wisselen | Y, D-pad links/rechts | tik op de wapenbalk |
+| Gadgets | LB · RB | tik op de wapenbalk |
+| Winkel · volgende golf | X · D-pad omhoog | knop verschijnt in beeld |
+| Pauze | Start | II |
+
+Een controller wordt herkend zodra je een knop indrukt. De bediening is getest met nagebootste invoer, niet op een echte controller of telefoon.

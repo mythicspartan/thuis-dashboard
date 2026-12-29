@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, flatDist, fromYaw, rand, yawOf } from '../core/math';
 import { disposeModel } from '../core/toon';
+import { Spring } from '../core/spring';
 import { buildEnemy, type EnemyKind, type EnemyModel } from './models';
 import { GRAVITY } from '../world/Arena';
 import type { Body } from '../world/World';
@@ -52,6 +53,10 @@ export class Enemy implements Body {
   private hasHit = false;
   private stuck = 0;
   private leapCooldown = 0;
+  private wobble = new Spring();
+  private tiltX = new Spring();
+  private tiltZ = new Spring();
+  private crouch = new Spring();
   private lastPos = new THREE.Vector3();
   private strafe = Math.random() < 0.5 ? -1 : 1;
   private phase = rand(0, 6);
@@ -91,6 +96,34 @@ export class Enemy implements Body {
     this.vel.y = speed / Math.sqrt(this.stats.mass);
     this.onGround = false;
     this.stun = Math.max(this.stun, 1.1);
+  }
+
+  /** Schok door het lijf bij een treffer, weg van de aanvaller. */
+  jolt(from: THREE.Vector3 | undefined, strength: number): void {
+    const k = (Math.min(1.6, 0.4 + strength / 40) / Math.sqrt(this.stats.mass)) * (this.kind === 'boss' ? 1.6 : 1);
+    this.wobble.v -= 3.2 * k;
+    if (!from) return;
+    const dir = this.pos.clone().sub(from).setY(0).normalize();
+    const local = dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.yaw);
+    this.tiltX.v += local.z * 6 * k;
+    this.tiltZ.v -= local.x * 6 * k;
+  }
+
+  private juice(dt: number): void {
+    const { root, body } = this.model;
+    const winding = this.state === 'windup';
+    const lunging = this.state === 'attack';
+    const crouch = this.crouch.to(winding ? -0.16 : lunging ? 0.14 : 0, 180, 14, dt);
+    const squash = THREE.MathUtils.clamp(this.wobble.to(0, 230, 11, dt) + crouch, -0.35, 0.35);
+    body.scale.x *= 1 - squash * 0.6;
+    body.scale.y *= 1 + squash;
+    body.scale.z *= 1 - squash * 0.6;
+    root.rotation.order = 'YXZ';
+    root.rotation.x = THREE.MathUtils.clamp(this.tiltX.to(0, 120, 10, dt), -0.55, 0.55);
+    root.rotation.z = THREE.MathUtils.clamp(this.tiltZ.to(0, 120, 10, dt), -0.55, 0.55);
+    if (this.kind === 'berserker' && this.danceTime <= 0 && this.onGround) {
+      body.position.y += Math.abs(Math.cos(this.phase)) * 0.16 * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4);
+    }
   }
 
   dance(seconds: number): void {
@@ -166,6 +199,7 @@ export class Enemy implements Body {
 
     if (!flying && this.kind !== 'boss') this.unstick(dt, want, dist, to.y, touched);
     this.animate(dt);
+    this.juice(dt);
   }
 
   /** Springt over obstakels of naar een hoger gelegen speler; teleporteert als laatste redmiddel. */
