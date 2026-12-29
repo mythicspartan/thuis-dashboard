@@ -1,8 +1,20 @@
 // Deeltjes, ringen, slagbogen, bliksem, brokstukken, schadegetallen en screenshake.
 import * as THREE from 'three';
 import { rand } from '../core/math';
+import { makeToonMaterial } from '../core/toon';
 
 const MAX = 5000;
+const DEBRIS = 180;
+
+interface Chunk {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rot: THREE.Euler;
+  size: number;
+  life: number;
+  floor: number;
+  color: THREE.Color;
+}
 
 interface Particle {
   pos: THREE.Vector3;
@@ -45,6 +57,9 @@ export class Effects {
   private labels: Label[] = [];
   private layer: HTMLElement;
   shake = 0;
+  private chunks: Chunk[] = [];
+  private chunkMesh: THREE.InstancedMesh;
+  private dummy = new THREE.Object3D();
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, root: HTMLElement) {
     this.layer = document.createElement('div');
@@ -70,6 +85,47 @@ export class Effects {
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
     scene.add(this.points);
+    this.chunkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), makeToonMaterial(0xffffff, false), DEBRIS);
+    this.chunkMesh.setColorAt(0, new THREE.Color());
+    this.chunkMesh.count = 0;
+    this.chunkMesh.castShadow = true;
+    this.chunkMesh.frustumCulled = false;
+    scene.add(this.chunkMesh);
+  }
+
+  /** Brokstukken die wegspatten en blijven stuiteren. */
+  debris(pos: THREE.Vector3, floor: number, colors: number[], count: number, size = 0.24): void {
+    for (let i = 0; i < count; i++) {
+      if (this.chunks.length >= DEBRIS) this.chunks.shift();
+      this.chunks.push({
+        pos: pos.clone(),
+        vel: new THREE.Vector3(rand(-7, 7), rand(3, 11), rand(-7, 7)),
+        rot: new THREE.Euler(rand(0, 6), rand(0, 6), 0),
+        size: size * rand(0.5, 1.5),
+        life: rand(1.6, 2.8),
+        floor,
+        color: new THREE.Color(colors[i % colors.length]),
+      });
+    }
+  }
+
+  /** Verschijningspoort voor vijanden. */
+  portal(pos: THREE.Vector3, radius: number, height: number, color: number): void {
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 24, 1, true).translate(0, 0.5, 0), additive(color, 1.0, 0.4));
+    column.position.copy(pos);
+    this.temp(column, 0.7, (t, o) => {
+      o.scale.set(1.2 - t, height * (1 + t), 1.2 - t);
+      (o.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - t);
+    }, true);
+    for (let i = 0; i < 3; i++) {
+      const hoop = new THREE.Mesh(unitRing, additive(color, 2.2));
+      hoop.position.copy(pos);
+      this.temp(hoop, 0.8, (t, o) => {
+        o.position.y = pos.y + ((t * 1.5 + i / 3) % 1) * height;
+        o.scale.setScalar(radius * (1.6 - t * 0.6));
+        (o.material as THREE.MeshBasicMaterial).opacity = 1 - t;
+      });
+    }
   }
 
   particle(pos: THREE.Vector3, vel: THREE.Vector3, color: number, size: number, life: number, gravity = 0, drag = 1, intensity = 1.8): void {
@@ -100,7 +156,7 @@ export class Effects {
   }
 
   ring(pos: THREE.Vector3, radius: number, color: number, life = 0.45): void {
-    const m = new THREE.Mesh(unitRing, additive(color, 2));
+    const m = new THREE.Mesh(unitRing, additive(color, 1.25, 0.8));
     m.position.copy(pos);
     this.temp(m, life, (t, o) => {
       o.scale.setScalar(Math.max(0.05, radius * Math.sqrt(t)));
@@ -131,7 +187,7 @@ export class Effects {
   /** Gloeiende halve maan voor melee-slagen. */
   slash(pos: THREE.Vector3, yaw: number, color: number, radius: number, tilt: number, dir: number): void {
     const geo = new THREE.RingGeometry(radius * 0.5, radius, 32, 1, -Math.PI * 0.15, Math.PI * 1.3).rotateX(Math.PI / 2);
-    const m = new THREE.Mesh(geo, additive(color, 1.8, 0.85));
+    const m = new THREE.Mesh(geo, additive(color, 0.9, 0.35));
     m.position.copy(pos);
     m.rotation.order = 'YXZ';
     this.temp(
@@ -140,7 +196,7 @@ export class Effects {
       (t, o) => {
         o.rotation.set(0, yaw - 0.45 + dir * (t - 0.5) * 1.8, tilt);
         o.scale.setScalar(0.85 + t * 0.25);
-        (o.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - t * t);
+        (o.material as THREE.MeshBasicMaterial).opacity = 0.35 * (1 - t * t);
       },
       true,
     );
@@ -191,6 +247,7 @@ export class Effects {
   }
 
   clear(): void {
+    this.chunks.length = 0;
     this.particles.length = 0;
     for (const t of this.temps) this.remove(t);
     this.temps.length = 0;
@@ -206,6 +263,30 @@ export class Effects {
 
   update(dt: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.2);
+
+    this.chunks = this.chunks.filter((c) => (c.life -= dt) > 0);
+    this.chunks.forEach((c, i) => {
+      c.vel.y -= 24 * dt;
+      c.pos.addScaledVector(c.vel, dt);
+      if (c.pos.y < c.floor + c.size / 2) {
+        c.pos.y = c.floor + c.size / 2;
+        c.vel.y = Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.4 : 0;
+        c.vel.x *= 0.82;
+        c.vel.z *= 0.82;
+      } else {
+        c.rot.x += dt * 8;
+        c.rot.y += dt * 5;
+      }
+      this.dummy.position.copy(c.pos);
+      this.dummy.rotation.copy(c.rot);
+      this.dummy.scale.setScalar(c.size * Math.min(1, c.life * 2));
+      this.dummy.updateMatrix();
+      this.chunkMesh.setMatrixAt(i, this.dummy.matrix);
+      this.chunkMesh.setColorAt(i, c.color);
+    });
+    this.chunkMesh.count = this.chunks.length;
+    this.chunkMesh.instanceMatrix.needsUpdate = true;
+    this.chunkMesh.instanceColor!.needsUpdate = true;
 
     const posAttr = this.points.geometry.getAttribute('position') as THREE.BufferAttribute;
     const colAttr = this.points.geometry.getAttribute('color') as THREE.BufferAttribute;

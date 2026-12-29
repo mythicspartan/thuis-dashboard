@@ -28,6 +28,18 @@ export class AudioSystem {
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.5;
     this.master.connect(comp);
+    // Korte galm, opgebouwd uit uitstervende ruis.
+    const length = Math.floor(this.ctx.sampleRate * 1.6);
+    const impulse = this.ctx.createBuffer(2, length, this.ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = impulse.getChannelData(ch);
+      for (let i = 0; i < length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
+    }
+    const reverb = this.ctx.createConvolver();
+    reverb.buffer = impulse;
+    const wet = this.ctx.createGain();
+    wet.gain.value = 0.18;
+    this.master.connect(reverb).connect(wet).connect(comp);
     this.noiseBuffer = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -227,6 +239,11 @@ export class AudioSystem {
       const bass = [55, 55, 65.4, 49, 55, 55, 73.4, 65.4];
       this.tone(bass[this.beat % 8], combat ? 0.3 : 1.4, 'triangle', combat ? 0.14 : 0.08);
       if (combat && this.beat % 2) this.noise(0.04, 0.07, 'highpass', 5000);
+      if (this.beat % (combat ? 8 : 4) === 0) {
+        const chords = [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7], [164.8, 207.7, 246.9]];
+        const chord = chords[Math.floor(this.beat / (combat ? 8 : 4)) % 4];
+        for (const f of chord) this.tone(f, combat ? 3 : 6, 'sine', 0.035);
+      }
       this.beat++;
     }
   }

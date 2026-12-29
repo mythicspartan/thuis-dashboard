@@ -4,6 +4,8 @@ import { ITEMS, MAX_LEVEL, type ItemId } from '../weapons/defs';
 import { Waves } from '../entities/Waves';
 import { VENDOR_POS } from '../world/Arena';
 import type { Game } from '../game';
+import type { Enemy } from '../entities/Enemy';
+import { BOLT_ICON, ICONS } from './icons';
 
 type Screen = 'start' | 'paused' | 'shop' | 'gameover' | 'victory' | null;
 
@@ -30,6 +32,10 @@ export class UI {
   private el: Record<string, HTMLElement> = {};
   private slots = new Map<ItemId, { root: HTMLElement; level: HTMLElement; xp: HTMLElement; cool: HTMLElement }>();
   private bannerTimer = 0;
+  private bars = new Map<Enemy, HTMLElement>();
+  private barLayer: HTMLElement;
+  private lastBolts = 0;
+  private comboTimer = 0;
   private radar: CanvasRenderingContext2D;
   private cache = new Map<HTMLElement, string>();
   private current: Screen = null;
@@ -38,23 +44,26 @@ export class UI {
     this.hud = document.createElement('div');
     this.hud.id = 'hud';
     this.hud.innerHTML = `
-      <div id="vignette"></div>
-      <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+      <div id="enemybars"></div>
+      <div id="crosshair"><i></i><i></i><i></i><i></i><u></u></div>
+      <div id="combo"></div>
       <div class="panel" id="status">
         <div class="name">KAEL</div>
-        <div class="bar hp"><div data-id="hp"></div><span data-id="hpText"></span></div>
-        <div class="bolts">🔩 <b data-id="bolts">0</b></div>
+        <div class="bar hp"><div class="ghost" data-id="hpGhost"></div><div data-id="hp"></div><span data-id="hpText"></span></div>
+        <div class="bolts">${BOLT_ICON}<b data-id="bolts">0</b></div>
       </div>
-      <div class="panel" id="wave"><div class="name" data-id="wave"></div><div data-id="waveInfo"></div></div>
+      <div class="panel" id="wave"><div class="name" data-id="wave"></div><div data-id="waveInfo"></div><div class="pips" data-id="pips"></div></div>
       <canvas id="radar" width="150" height="150"></canvas>
-      <div id="boss" class="hidden"><div class="name">OVERLORD MALAKOR</div><div class="bar boss"><div data-id="bossHp"></div></div></div>
+      <div id="boss" class="hidden"><div class="name">OVERLORD MALAKOR</div><div class="bar boss"><div class="ghost" data-id="bossGhost"></div><div data-id="bossHp"></div></div></div>
       <div id="banner"><h2 data-id="bannerTitle"></h2><p data-id="bannerSub"></p></div>
       <div id="prompt" class="hidden"><kbd>E</kbd> Praat met Gorgon de Smid</div>
       <div id="hint" class="hidden"></div>
       <div id="weaponbar"></div>`;
     root.appendChild(this.hud);
     this.hud.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => (this.el[e.dataset.id!] = e));
-    for (const id of ['vignette', 'boss', 'banner', 'prompt', 'hint', 'crosshair']) this.el[id] = this.hud.querySelector(`#${id}`)!;
+    this.barLayer = this.hud.querySelector('#enemybars')!;
+    this.el.pips.innerHTML = '<i></i>'.repeat(Waves.total);
+    for (const id of ['combo', 'boss', 'banner', 'prompt', 'hint', 'crosshair']) this.el[id] = this.hud.querySelector(`#${id}`)!;
     this.radar = this.hud.querySelector<HTMLCanvasElement>('#radar')!.getContext('2d')!;
 
     const bar = this.hud.querySelector('#weaponbar')!;
@@ -63,7 +72,7 @@ export class UI {
       const slot = document.createElement('div');
       slot.className = 'slot';
       slot.style.setProperty('--c', def.color);
-      slot.innerHTML = `<kbd>${def.key}</kbd><div class="icon">${def.icon}</div><div class="label-name">${def.name}</div>
+      slot.innerHTML = `<kbd>${def.key}</kbd><div class="icon">${ICONS[id]}</div><div class="label-name">${def.name}</div>
         <div class="lvl"></div><div class="bar xp"><div></div></div><div class="cool"></div>`;
       bar.appendChild(slot);
       this.slots.set(id, {
@@ -102,7 +111,7 @@ export class UI {
     const g = this.game;
     const weapon = (id: ItemId) => ({
       id: id as string,
-      icon: ITEMS[id].icon,
+      icon: ICONS[id],
       name: ITEMS[id].name,
       text: ITEMS[id].blurb,
       levels: ITEMS[id].levels,
@@ -113,8 +122,8 @@ export class UI {
       weapon('shotgun'),
       weapon('hammer'),
       weapon('spiders'),
-      { id: 'repair', icon: '🧪', name: 'Herstel-elixer', text: 'Vult je gezondheid volledig aan.', levels: null, price: 60, owned: false },
-      { id: 'armor', icon: '🛡️', name: 'Runenpantser', text: '+25 maximale gezondheid (tot 250).', levels: null, price: 180, owned: g.player.maxHp >= 250 },
+      { id: 'repair', icon: ICONS.repair, name: 'Herstel-elixer', text: 'Vult je gezondheid volledig aan.', levels: null, price: 60, owned: false },
+      { id: 'armor', icon: ICONS.armor, name: 'Runenpantser', text: '+25 maximale gezondheid (tot 250).', levels: null, price: 180, owned: g.player.maxHp >= 250 },
     ];
   }
 
@@ -146,7 +155,7 @@ export class UI {
     const g = this.game;
     if (screen === 'start') {
       this.screen.innerHTML = `<div class="card">
-        <h1>AETHER-PRIME</h1>
+        <h1 class="logo">AETHER<span>PRIME</span></h1>
         <p class="sub">Kael en Bolt tegen Overlord Malakor</p>
         <p>Overleef ${Waves.total - 1} golven Cyber-Titanen, verzamel Bolts, laat je wapens evolueren en versla Malakor.</p>
         ${CONTROLS}
@@ -164,11 +173,11 @@ export class UI {
           const can = !s.owned && g.bolts >= s.price;
           return `<div class="item ${s.owned ? 'owned' : ''}">
             <div class="icon">${s.icon}</div><h3>${s.name}</h3><p>${s.text}</p>${levels}
-            <button class="small ${can ? '' : 'disabled'}" data-action="buy" data-item="${s.id}">${s.owned ? '✔ In bezit' : `🔩 ${s.price}`}</button></div>`;
+            <button class="small ${can ? '' : 'disabled'}" data-action="buy" data-item="${s.id}">${s.owned ? '✔ In bezit' : `${BOLT_ICON} ${s.price}`}</button></div>`;
         })
         .join('');
       this.screen.innerHTML = `<div class="card shop"><h1>SMEDERIJ VAN GORGON</h1>
-        <p class="sub">"Goed staal kost goede Bolts, jongen!" — je hebt <b>🔩 ${g.bolts}</b></p>
+        <p class="sub">"Goed staal kost goede Bolts, jongen!" — je hebt <b>${BOLT_ICON} ${g.bolts}</b></p>
         <div class="grid">${cards}</div>
         <button data-action="resume">Terug naar de arena (E / Esc)</button></div>`;
     } else if (screen === 'gameover') {
@@ -199,11 +208,51 @@ export class UI {
     this.bannerTimer = 0;
   }
 
-  damageFlash(): void {
-    const v = this.el.vignette;
-    v.classList.remove('hit');
-    void v.offsetWidth;
-    v.classList.add('hit');
+  private replay(el: HTMLElement, cls: string): void {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  hitMarker(kill: boolean): void {
+    this.el.crosshair.classList.toggle('kill', kill);
+    this.replay(this.el.crosshair, 'hit');
+  }
+
+  combo(count: number): void {
+    if (count < 2) return;
+    this.el.combo.innerHTML = `<b>x${count}</b><span>${count >= 8 ? 'ONSTOPBAAR!' : count >= 5 ? 'MEGACOMBO!' : 'COMBO'}</span>`;
+    this.replay(this.el.combo, 'show');
+    this.comboTimer = this.game.time + 3;
+  }
+
+  /** Kleine gezondheidsbalkjes boven beschadigde vijanden. */
+  private updateEnemyBars(): void {
+    const { enemies, camera } = this.game;
+    const v = new THREE.Vector3();
+    for (const e of enemies) {
+      if (e.dead || e.kind === 'boss' || e.hp >= e.maxHp) continue;
+      let bar = this.bars.get(e);
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'ebar';
+        bar.innerHTML = '<div class="ghost"></div><div></div>';
+        this.barLayer.appendChild(bar);
+        this.bars.set(e, bar);
+      }
+      v.copy(e.pos).setY(e.pos.y + e.height + 0.35).project(camera);
+      bar.style.display = v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 ? '' : 'none';
+      bar.style.left = `${((v.x + 1) / 2) * 100}%`;
+      bar.style.top = `${((1 - v.y) / 2) * 100}%`;
+      const width = `${Math.max(0, e.hp / e.maxHp) * 100}%`;
+      for (const child of bar.children) (child as HTMLElement).style.width = width;
+    }
+    for (const [e, bar] of this.bars) {
+      if (e.dead) {
+        bar.remove();
+        this.bars.delete(e);
+      }
+    }
   }
 
   private text(el: HTMLElement, value: string): void {
@@ -216,7 +265,14 @@ export class UI {
     const g = this.game;
     if (this.current === 'start') return;
     const p = g.player;
-    this.el.hp.style.width = `${(p.hp / p.maxHp) * 100}%`;
+    this.el.hp.style.width = this.el.hpGhost.style.width = `${(p.hp / p.maxHp) * 100}%`;
+    if (g.bolts > this.lastBolts) this.replay(this.el.bolts, 'pop');
+    this.lastBolts = g.bolts;
+    if (this.comboTimer && g.time > this.comboTimer) {
+      this.el.combo.classList.remove('show');
+      this.comboTimer = 0;
+    }
+    this.updateEnemyBars();
     this.text(this.el.hpText, `${Math.ceil(p.hp)} / ${p.maxHp}`);
     this.text(this.el.bolts, String(g.bolts));
     const w = g.waves;
@@ -226,7 +282,10 @@ export class UI {
       w.active ? `Vijanden: ${w.remaining}` : w.index < Waves.total ? `Volgende golf over ${Math.max(0, Math.ceil(w.countdown))}s  [G]` : '',
     );
     this.el.boss.classList.toggle('hidden', !g.boss);
-    if (g.boss) this.el.bossHp.style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp) * 100}%`;
+    if (g.boss) this.el.bossHp.style.width = this.el.bossGhost.style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp) * 100}%`;
+    [...this.el.pips.children].forEach((pip, i) => {
+      pip.className = i < w.index - (w.active ? 1 : 0) ? 'done' : w.active && i === w.index - 1 ? 'now' : '';
+    });
     this.el.prompt.classList.toggle('hidden', !(g.state === 'playing' && g.nearVendor()));
     const unlocked = !g.input.locked && !g.input.fallback;
     this.el.hint.classList.toggle('hidden', !(g.state === 'playing' && (unlocked || (g.input.fallback && g.time % 20 < 6))));

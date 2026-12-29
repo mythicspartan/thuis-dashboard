@@ -1,6 +1,7 @@
 // De visuele en fysieke opbouw van de tempel-arena Aether-Prime.
 import * as THREE from 'three';
-import { PartBuilder, disposeModel } from '../core/toon';
+import { PartBuilder, disposeModel, makeToonMaterial } from '../core/toon';
+import { floorTexture, tileTexture } from './textures';
 import { rand } from '../core/math';
 import { ARENA_RADIUS, World, type Box } from './World';
 
@@ -27,6 +28,8 @@ const CYAN = 0x3df0ff;
 const MAGENTA = 0xff4fd8;
 
 export class Arena {
+  private tiles = makeToonMaterial(0xffffff, false);
+  private skyTime = { value: 0 };
   jumpPads: JumpPad[] = [];
   crates: Crate[] = [];
   private crystals: { mesh: THREE.Group; baseY: number; phase: number }[] = [];
@@ -36,6 +39,7 @@ export class Arena {
   private skyStuff = new THREE.Group();
 
   constructor(private scene: THREE.Scene, private world: World) {
+    this.tiles.map = tileTexture();
     this.buildSky();
     this.buildStatic();
     this.buildPads();
@@ -50,13 +54,25 @@ export class Arena {
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
+        uniforms: { time: this.skyTime },
         vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: `varying vec3 v;
+        fragmentShader: `uniform float time; varying vec3 v;
+          float hash(vec3 p){ return fract(sin(dot(p, vec3(17.1, 113.5, 61.7))) * 43758.5453); }
+          float noise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+            return mix(mix(mix(hash(i), hash(i+vec3(1,0,0)), f.x), mix(hash(i+vec3(0,1,0)), hash(i+vec3(1,1,0)), f.x), f.y),
+                       mix(mix(hash(i+vec3(0,0,1)), hash(i+vec3(1,0,1)), f.x), mix(hash(i+vec3(0,1,1)), hash(i+vec3(1,1,1)), f.x), f.y), f.z); }
+          float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.1; a *= 0.5; } return s; }
           void main(){
             float h = normalize(v).y;
             vec3 horizon = vec3(0.42,0.12,0.45), mid = vec3(0.09,0.06,0.25), top = vec3(0.01,0.01,0.06);
             vec3 c = h < 0.25 ? mix(horizon, mid, clamp(h/0.25,0.0,1.0)) : mix(mid, top, clamp((h-0.25)/0.6,0.0,1.0));
             if (h < 0.0) c = mix(horizon, vec3(0.03,0.02,0.09), clamp(-h*4.0,0.0,1.0));
+            vec3 d = normalize(v);
+            float neb = fbm(d * 3.0 + vec3(time * 0.008));
+            c += vec3(0.55, 0.16, 0.6) * smoothstep(0.48, 0.85, neb) * smoothstep(0.0, 0.2, h) * 0.55;
+            c += vec3(0.08, 0.45, 0.6) * smoothstep(0.52, 0.85, fbm(d * 4.5 + 11.0)) * smoothstep(0.02, 0.3, h) * 0.5;
+            float band = exp(-pow((h - 0.3 - sin(d.x * 3.0 + time * 0.12) * 0.07 - sin(d.z * 5.0) * 0.04) * 13.0, 2.0));
+            c += vec3(0.1, 0.8, 0.65) * band * fbm(vec3(d.x * 14.0, d.z * 14.0, time * 0.15)) * 0.4;
             gl_FragColor = vec4(c,1.0);
           }`,
       }),
@@ -108,7 +124,13 @@ export class Arena {
     if (trim) {
       b.box(w + 0.16, 0.18, d + 0.16, TRIM, { pos: [x, y + h - 0.12, z] });
       // Iets verlaagd deksel zodat de gouden rand zichtbaar blijft.
-      b.box(w - 0.6, 0.04, d - 0.6, STONE, { pos: [x, y + h - 0.012, z], outline: false });
+      const top = new THREE.PlaneGeometry(w - 0.5, d - 0.5).rotateX(-Math.PI / 2);
+      const uv = top.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / 4), uv.getY(i) * (d / 4));
+      const mesh = new THREE.Mesh(top, this.tiles);
+      mesh.position.set(x, y + h + 0.012, z);
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
     }
   }
 
@@ -149,6 +171,12 @@ export class Arena {
       floor.box(0.25, 0.04, 2.6, CYAN, { pos: [Math.cos(a) * 30, 0.01, Math.sin(a) * 30], rot: [0, -a + Math.PI / 2, 0], glow: 1.2 });
     }
     this.scene.add(floor.build({ castShadow: false, thickness: 0.06 }));
+    const stoneFloor = makeToonMaterial(0xffffff, false);
+    stoneFloor.map = floorTexture();
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(ARENA_RADIUS + 0.2, 96).rotateX(-Math.PI / 2), stoneFloor);
+    disc.position.y = 0.006;
+    disc.receiveShadow = true;
+    this.scene.add(disc);
 
     // Ringmuur met zuilen en banieren.
     for (let i = 0; i < 48; i++) {
@@ -245,7 +273,7 @@ export class Arena {
 
   private buildCrystals(): void {
     const spots: [number, number, number, number][] = [
-      [0, 6, 0, CYAN], [-26, 10, 22, MAGENTA], [26, 10, 22, MAGENTA], [-26, 10, -22, CYAN],
+      [0, 9.5, 0, CYAN], [-26, 10, 22, MAGENTA], [26, 10, 22, MAGENTA], [-26, 10, -22, CYAN],
       [-27, 8, 0, 0x8dff5a], [27, 8, 0, 0x8dff5a], [-40, 5, -26, MAGENTA], [40, 5, 26, CYAN],
     ];
     for (const [x, y, z, color] of spots) {
@@ -389,6 +417,7 @@ export class Arena {
   }
 
   update(dt: number, time: number): void {
+    this.skyTime.value = time;
     for (const c of this.crystals) {
       c.mesh.rotation.y += dt * 0.8;
       c.mesh.position.y = c.baseY + Math.sin(time * 1.5 + c.phase) * 0.35;

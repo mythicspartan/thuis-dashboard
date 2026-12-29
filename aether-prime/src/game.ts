@@ -21,6 +21,8 @@ import type { ItemId } from './weapons/defs';
 import { Effects } from './fx/Effects';
 import { Pickups } from './fx/Pickups';
 import { UI } from './ui/UI';
+import { Ambience } from './fx/Ambience';
+import { createGradePass } from './post/GradePass';
 
 export type State = 'start' | 'playing' | 'paused' | 'shop' | 'gameover' | 'victory';
 
@@ -64,6 +66,12 @@ export class Game {
   kills = 0;
   bloomEnabled = true;
   private checkpoint = 0;
+  private grade = createGradePass();
+  private ambience: Ambience;
+  private hitStop = 0;
+  private hurtFx = 0;
+  combo = 0;
+  private comboTime = 0;
   private lastFrame = 0;
   private endDelay = 0;
   private pendingEnd: 'gameover' | 'victory' | null = null;
@@ -97,9 +105,11 @@ export class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.3, 1.05);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.grade);
 
     this.input = new Input(this.renderer.domElement);
     this.arena = new Arena(this.scene, this.world);
+    this.ambience = new Ambience(this.scene);
     this.fx = new Effects(this.scene, this.camera, root);
     this.pickups = new Pickups(this.scene, this.world);
     this.projectiles = new Projectiles(this);
@@ -148,6 +158,8 @@ export class Game {
 
   start(): void {
     this.audio.start();
+    this.player.reset();
+    this.player.updateCamera(1);
     this.resume();
     this.ui.banner('AETHER-PRIME', 'Verken de arena, sla kratten kapot en bezoek Gorgon');
   }
@@ -259,20 +271,30 @@ export class Game {
       this.audio.hit();
       this.fx.burst(e.center(), 0xffe27a, 5, 6, 0.18, 0.25);
     }
+    if (!o.quiet) {
+      this.ui.hitMarker(e.hp <= 0);
+      if (dmg >= 45) this.hitStop = Math.max(this.hitStop, 0.045);
+    }
     this.fx.damageNumber(e.pos.clone().add(new THREE.Vector3(0, e.height + 0.2, 0)), dmg, dmg >= 45);
     if (e.hp <= 0) this.kill(e);
   }
 
   private kill(e: Enemy): void {
     const c = e.center();
-    this.kills++;
     const boss = e.kind === 'boss';
+    this.kills++;
+    this.combo = this.comboTime > 0 ? this.combo + 1 : 1;
+    this.comboTime = 3.5;
+    this.ui.combo(this.combo);
+    this.hitStop = Math.max(this.hitStop, boss ? 0.35 : 0.06);
     this.fx.explosion(c, boss ? 7 : e.radius * 2.6, boss ? 0xff2d9a : 0xff8a2a);
     this.fx.comic(c.clone().add(new THREE.Vector3(0, 1, 0)), boss ? 'KA-BOOOOM!' : pick(['BOOM!', 'KRAK!', 'POW!', 'ZAP!']));
     this.audio.explosion(boss || e.kind === 'shield');
     this.fx.shake = Math.max(this.fx.shake, boss ? 1.5 : 0.2);
     this.pickups.scatter(c, e.stats.bolts + randInt(0, 8));
     if (Math.random() < (e.kind === 'shield' ? 0.6 : 0.18)) this.pickups.health(c);
+    const palette = { berserker: [0xc8354f, 0x4a2a48, 0xff7a5c], shield: [0x3f8f78, 0x23403c, 0xf0b63a], drone: [0x7a4fd0, 0x3a2a66, 0x3dfff0], boss: [0x3a1d5c, 0x57307f, 0xf0b63a] }[e.kind];
+    this.fx.debris(c, this.world.groundHeight(c.x, c.z, 0.3, c.y), palette, boss ? 70 : e.kind === 'shield' ? 22 : 12, boss ? 0.6 : 0.26);
     e.destroy();
     if (boss) {
       this.boss = null;
@@ -305,7 +327,8 @@ export class Game {
     if (!c.alive) return;
     this.arena.breakCrate(c);
     const at = c.pos.clone().add(new THREE.Vector3(0, 0.7, 0));
-    this.fx.burst(at, 0xc98a45, 18, 7, 0.35, 0.6, 14);
+    this.fx.burst(at, 0xc98a45, 10, 6, 0.3, 0.5, 14);
+    this.fx.debris(at, c.pos.y, [0xb9793a, 0x6d431f, 0xffcb45], 11);
     this.fx.comic(at, 'KRAK!');
     this.audio.hit();
     this.pickups.scatter(at, randInt(12, 26));
@@ -316,8 +339,8 @@ export class Game {
     if (this.state !== 'playing' || this.pendingEnd) return;
     if (!this.player.hurt(amount, from)) return;
     this.audio.hurt();
+    this.hurtFx = 1;
     this.fx.shake = Math.max(this.fx.shake, 0.4);
-    this.ui.damageFlash();
     if (this.player.hp <= 0) {
       this.pendingEnd = 'gameover';
       this.endDelay = 1.2;
@@ -384,7 +407,12 @@ export class Game {
   }
 
   /** Eén simulatiestap. Los van de rendering, zodat testen hem direct kunnen aansturen. */
-  step(dt: number): void {
+  step(realDt: number): void {
+    // Hit-stop: een klap laat de wereld heel even haperen.
+    const dt = this.hitStop > 0 ? realDt * 0.12 : realDt;
+    this.hitStop = Math.max(0, this.hitStop - realDt);
+    this.hurtFx = Math.max(0, this.hurtFx - realDt * 2.2);
+    this.comboTime -= dt;
     this.time += dt;
     const playing = this.state === 'playing';
     if (playing) {
@@ -424,12 +452,20 @@ export class Game {
       this.fx.update(dt);
     }
     if (this.state === 'start') {
-      // Draaiende camera als achtergrond van het startscherm.
-      const a = this.time * 0.08;
-      this.camera.position.set(Math.sin(a) * 40, 17, -Math.cos(a) * 40);
-      this.camera.lookAt(0, 2, 0);
-      this.player.rig.root.position.copy(this.player.pos);
+      // Titelshot: Kael rechts in beeld met de tempel erachter.
+      const sway = Math.sin(this.time * 0.25);
+      this.player.yaw = Math.PI - 0.3 + sway * 0.1;
+      this.player.camYaw = Math.PI;
+      const wide = this.camera.aspect > 1.2;
+      this.camera.position.set(0.6 + sway * 0.35, 1.9, -39.2);
+      this.camera.lookAt(wide ? 2.3 : 0, 1.75, -34);
+      this.player.idle(dt);
     }
+    this.ambience.update(this.time, this.player.pos);
+    const playingNow = this.state === 'playing';
+    this.grade.uniforms.time.value = this.time;
+    this.grade.uniforms.hurt.value = playingNow ? this.hurtFx : 0;
+    this.grade.uniforms.danger.value = playingNow && this.player.hp < this.player.maxHp * 0.3 ? 1 : 0;
     this.sun.position.set(this.player.pos.x + 22, 40, this.player.pos.z - 16);
     this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
     this.ui.update();

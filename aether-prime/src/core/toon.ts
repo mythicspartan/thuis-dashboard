@@ -9,7 +9,18 @@ gradient.magFilter = THREE.NearestFilter;
 gradient.needsUpdate = true;
 
 export function makeToonMaterial(color: THREE.ColorRepresentation = 0xffffff, vertexColors = true): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color, vertexColors, gradientMap: gradient });
+  const mat = new THREE.MeshToonMaterial({ color, vertexColors, gradientMap: gradient });
+  mat.onBeforeCompile = (shader) => {
+    // Randlicht op opstaande vlakken: personages en pilaren komen los van de achtergrond.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+      float upright = 1.0 - clamp(dot(normal, normalize(viewMatrix[1].xyz)), 0.0, 1.0);
+      outgoingLight += vec3(0.42, 0.55, 1.0) * smoothstep(0.58, 0.72, rim) * upright * 0.3;
+      #include <opaque_fragment>`,
+    );
+  };
+  return mat;
 }
 
 export const sharedToon = makeToonMaterial();
@@ -111,7 +122,14 @@ export class PartBuilder {
     if (o.glow) c.multiplyScalar(o.glow);
     const count = geo.getAttribute('position').count;
     const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b], i * 3);
+    geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox!;
+    const span = Math.max(1e-4, max.y - min.y);
+    const position = geo.getAttribute('position');
+    for (let i = 0; i < count; i++) {
+      const k = o.glow ? 1 : 0.76 + 0.34 * ((position.getY(i) - min.y) / span);
+      colors.set([c.r * k, c.g * k, c.b * k], i * 3);
+    }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     addOutlineNormals(geo);
     (o.glow ? this.glows : this.solid).push(geo);

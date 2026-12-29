@@ -51,6 +51,7 @@ export class Enemy implements Body {
   protected age = 0;
   private hasHit = false;
   private stuck = 0;
+  private leapCooldown = 0;
   private lastPos = new THREE.Vector3();
   private strafe = Math.random() < 0.5 ? -1 : 1;
   private phase = rand(0, 6);
@@ -65,6 +66,7 @@ export class Enemy implements Body {
     this.lastPos.copy(spawn);
     game.scene.add(this.model.root);
     this.model.root.position.copy(spawn);
+    game.fx.portal(spawn, this.radius * 1.6, this.height + 1.5, 0xff3d9a);
     game.fx.ring(spawn.clone().add(new THREE.Vector3(0, 0.1, 0)), this.radius * 4, 0xff3d9a, 0.7);
     game.fx.burst(this.center(), 0xff3d9a, 30, 7, 0.3);
   }
@@ -175,7 +177,8 @@ export class Enemy implements Body {
     if (trying && moved < this.stats.speed * dt * 0.3) this.stuck += dt;
     else this.stuck = Math.max(0, this.stuck - dt);
 
-    const higher = dy > 1.4 && dist < 15 && this.cooldown <= 0;
+    this.leapCooldown -= dt;
+    const higher = dy > 1.4 && dist < 15 && this.leapCooldown <= 0;
     if (higher || (touched && this.stuck > 0.45)) {
       const target = this.game.player.pos;
       const apex = Math.max(this.pos.y, higher ? target.y : this.pos.y + 1.5) + 2.2;
@@ -184,6 +187,7 @@ export class Enemy implements Body {
       const scale = clamp(dist / t, 2, 13) / Math.max(dist, 0.01);
       this.vel.set((target.x - this.pos.x) * scale, vy, (target.z - this.pos.z) * scale);
       this.onGround = false;
+      this.leapCooldown = 2;
       this.cooldown = Math.max(this.cooldown, 1.2);
       this.game.fx.burst(this.pos, 0xbfb4ff, 10, 4);
       if (this.stuck > 2.5) {
@@ -278,7 +282,7 @@ export class Enemy implements Body {
 
     this.flash = Math.max(0, this.flash - dt * 7);
     const m = this.model.material;
-    if (this.flash > 0) m.emissive.setRGB(this.flash, this.flash, this.flash);
+    if (this.flash > 0) m.emissive.setRGB(this.flash * 0.45, this.flash * 0.45, this.flash * 0.45);
     else if (this.state === 'windup') m.emissive.setRGB(0.55 * Math.abs(Math.sin(this.stateTime * 18)), 0, 0);
     else if (this.danceTime > 0) m.emissive.setHSL((this.age * 0.9 + this.phase) % 1, 1, 0.22);
     else m.emissive.setRGB(0, 0, 0);

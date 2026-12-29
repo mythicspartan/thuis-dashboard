@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, damp, dampAngle, fromYaw, rand, yawOf } from '../core/math';
 import { buildBoltBot, buildKael, type KaelRig } from './models';
 import { GRAVITY } from '../world/Arena';
+import { Scarf, SwingTrail } from '../fx/Ribbons';
 import type { Body } from '../world/World';
 import type { Game } from '../game';
 
@@ -38,10 +39,14 @@ export class Player implements Body {
   companionThrow = 0;
   private camDist = 5.6;
   fovKick = 0;
+  private scarves: Scarf[];
+  private trail: SwingTrail;
 
   constructor(private game: Game) {
     this.rig = buildKael();
     game.scene.add(this.rig.root, this.companion.root);
+    this.scarves = [new Scarf(game.scene, 0xd9344a, 0), new Scarf(game.scene, 0xc02a5a, 2.4)];
+    this.trail = new SwingTrail(game.scene);
     this.companion.root.position.set(1, 2.4, -34);
   }
 
@@ -54,6 +59,37 @@ export class Player implements Body {
     this.invulnerable = 2;
     this.dodgeTime = 0;
     this.launched = false;
+    this.trail.clear();
+  }
+
+  /** Rustanimatie voor het titelscherm. */
+  idle(dt: number): void {
+    this.animate(dt, 0);
+    this.updateCompanion(dt);
+    this.decorate(dt);
+  }
+
+  private decorate(dt: number): void {
+    const rig = this.rig;
+    rig.root.updateMatrixWorld(true);
+    const forward = this.forward();
+    this.scarves.forEach((scarf, i) => {
+      const anchor = rig.torso.localToWorld(new THREE.Vector3(i ? 0.42 : -0.42, 0.74, -0.34));
+      scarf.mesh.visible = rig.root.visible && this.dodgeTime <= 0;
+      scarf.update(dt, this.game.time, anchor, forward, this.onGround ? this.pos.y : 0);
+    });
+    const melee = this.anim === 'slash1' || this.anim === 'slash2' || this.anim === 'slash3' || this.anim === 'smash';
+    const progress = this.animTime / this.animDur;
+    const weapon = rig.hand.children[0];
+    if (melee && weapon?.visible && progress > 0.25 && progress < 0.85) {
+      const hammer = this.anim === 'smash';
+      this.trail.push(
+        weapon.localToWorld(new THREE.Vector3(0, 0, 0.35)),
+        weapon.localToWorld(new THREE.Vector3(0, 0, hammer ? 1.35 : 1.2)),
+        hammer ? 0x8dff5a : 0x57e8ff,
+      );
+    }
+    this.trail.update(dt);
   }
 
   center(): THREE.Vector3 {
@@ -204,6 +240,7 @@ export class Player implements Body {
 
     this.animate(dt, horizontal);
     this.updateCompanion(dt);
+    this.decorate(dt);
     this.fovKick = damp(this.fovKick, this.dodgeTime > 0 || this.launched ? 9 : 0, 7, dt);
   }
 

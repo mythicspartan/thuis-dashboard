@@ -80,7 +80,7 @@ export class WeaponSystem {
     fx.ring(player.pos.clone().add(new THREE.Vector3(0, 0.1, 0)), 4, 0xffe14d, 0.7);
     for (let i = 0; i < 60; i++) {
       const a = rand(0, Math.PI * 2);
-      fx.particle(player.pos.clone().add(new THREE.Vector3(Math.cos(a), 0, Math.sin(a))), new THREE.Vector3(0, rand(2, 8), 0), 0xffe14d, 0.3, rand(0.5, 1.2), 2);
+      fx.particle(player.pos.clone().add(new THREE.Vector3(Math.cos(a), 0, Math.sin(a))), new THREE.Vector3(0, rand(2, 8), 0), 0xffe14d, 0.2, rand(0.5, 1.2), 2, 1, 1.1);
     }
     ui.banner(`${ITEMS[id].name} — LVL ${after}`, ITEMS[id].levels[after - 1]);
     if (id === this.current) {
