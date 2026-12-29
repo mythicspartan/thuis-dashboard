@@ -25,6 +25,7 @@ import { Pickups } from './fx/Pickups';
 import { UI } from './ui/UI';
 import { Ambience } from './fx/Ambience';
 import { createGradePass } from './post/GradePass';
+import { makeEnvironment } from './core/environment';
 import { GodRaysPass } from './post/GodRays';
 import { Scatter } from './world/Scatter';
 
@@ -52,7 +53,7 @@ export class Game {
   renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
-  private sun = new THREE.DirectionalLight(0xffd9a0, 2.3);
+  private sun = new THREE.DirectionalLight(0xffd4a0, 3.1);
   private scatter!: Scatter;
   input: Input;
   audio = new AudioSystem();
@@ -83,6 +84,7 @@ export class Game {
   private hurtFx = 0;
   combo = 0;
   private comboTime = 0;
+  private corpses: Enemy[] = [];
   private lastFrame = 0;
   private endDelay = 0;
   private pendingEnd: 'gameover' | 'victory' | null = null;
@@ -92,11 +94,15 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobile ? 1.25 : 1.5));
     this.bloomEnabled = !this.mobile;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.98;
+    this.scene.environment = makeEnvironment(this.renderer, SUN_DIR);
+    this.scene.environmentIntensity = 0.65;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     root.appendChild(this.renderer.domElement);
 
     this.scene.fog = new THREE.Fog(0x2a1650, 55, 170);
-    this.scene.add(new THREE.HemisphereLight(0xb9c4ff, 0x4a2a66, 1.35));
+    this.scene.add(new THREE.HemisphereLight(0xb9c4ff, 0x4a2a66, 0.9));
     this.sun.position.copy(SUN_DIR).multiplyScalar(50);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(this.mobile ? 1024 : 2048);
@@ -247,6 +253,8 @@ export class Game {
     this.enemies = [];
     this.boss = null;
     this.projectiles.clear();
+    for (const e of this.corpses) e.destroy();
+    this.corpses.length = 0;
     this.fx.clear();
     this.pendingEnd = null;
   }
@@ -319,7 +327,11 @@ export class Game {
     if (Math.random() < (e.kind === 'shield' ? 0.6 : 0.18)) this.pickups.health(c);
     const palette = { berserker: [0xc8354f, 0x4a2a48, 0xff7a5c], shield: [0x3f8f78, 0x23403c, 0xf0b63a], drone: [0x7a4fd0, 0x3a2a66, 0x3dfff0], boss: [0x3a1d5c, 0x57307f, 0xf0b63a] }[e.kind];
     this.fx.debris(c, this.world.groundHeight(c.x, c.z, 0.3, c.y), palette, boss ? 70 : e.kind === 'shield' ? 22 : 12, boss ? 0.6 : 0.26);
-    e.destroy();
+    if (boss) e.destroy();
+    else {
+      e.die(this.player.pos);
+      this.corpses.push(e);
+    }
     if (boss) {
       this.boss = null;
       for (let i = 0; i < 6; i++) this.fx.explosion(c.clone().add(new THREE.Vector3(rand(-3, 3), rand(-2, 3), rand(-3, 3))), rand(2, 4));
@@ -488,6 +500,12 @@ export class Game {
       for (const e of [...this.enemies]) if (!e.dead) e.update(dt);
       this.enemies = this.enemies.filter((e) => !e.dead);
       this.projectiles.update(dt);
+      this.corpses = this.corpses.filter((e) => {
+        if (e.updateCorpse(dt)) return true;
+        this.fx.burst(e.model.root.position.clone().setY(e.model.root.position.y + 0.6), 0xffa23a, 16, 7, 0.3, 0.5);
+        e.destroy();
+        return false;
+      });
       this.pickups.update(dt, this.player.center(), this.player.hp < this.player.maxHp, (kind, value) => {
         if (kind === 'bolt') {
           this.bolts += value;

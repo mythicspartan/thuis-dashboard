@@ -42,7 +42,7 @@ const CYAN = 0x3df0ff;
 const MAGENTA = 0xff4fd8;
 
 export class Arena {
-  private tiles = makeToonMaterial(0xffffff, false);
+  private tiles = makeToonMaterial(0xffffff, false, 'stone');
   private skyTime = { value: 0 };
   jumpPads: JumpPad[] = [];
   crates: Crate[] = [];
@@ -191,7 +191,7 @@ export class Arena {
       floor.box(0.25, 0.04, 2.6, CYAN, { pos: [Math.cos(a) * 30, 0.01, Math.sin(a) * 30], rot: [0, -a + Math.PI / 2, 0], glow: 1.2 });
     }
     this.scene.add(floor.build({ castShadow: false, thickness: 0.06 }));
-    const stoneFloor = makeToonMaterial(0xffffff, false);
+    const stoneFloor = makeToonMaterial(0xffffff, false, 'stone');
     stoneFloor.map = stoneFloor.bumpMap = floorTexture();
     stoneFloor.bumpScale = 2.5;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(ARENA_RADIUS + 0.2, 96).rotateX(-Math.PI / 2), stoneFloor);

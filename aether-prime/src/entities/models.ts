@@ -208,7 +208,11 @@ export interface EnemyModel {
   armL: THREE.Group;
   legR: THREE.Group;
   legL: THREE.Group;
-  material: THREE.MeshToonMaterial;
+  kneeR?: THREE.Group;
+  kneeL?: THREE.Group;
+  elbowR?: THREE.Group;
+  elbowL?: THREE.Group;
+  material: THREE.MeshStandardMaterial;
 }
 
 export function buildEnemy(kind: EnemyKind): EnemyModel {
@@ -220,6 +224,8 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
   let armL = new THREE.Group();
   let legR = new THREE.Group();
   let legL = new THREE.Group();
+  const knees: THREE.Group[] = [];
+  const elbows: THREE.Group[] = [];
 
   if (kind === 'berserker') {
     const b = new PartBuilder();
@@ -241,19 +247,30 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
       const p = pivot(body, s * 0.52, 1.38, 0);
       const a = new PartBuilder();
       a.ball(0.19, 0xff7a5c);
-      a.box(0.18, 0.6, 0.2, 0x4a2a48, { pos: [0, -0.34, 0] });
-      a.box(0.24, 0.24, 0.26, 0xc8354f, { pos: [0, -0.64, 0] });
-      a.box(0.07, 0.1, 0.95, 0xff2d6f, { pos: [0, -0.68, 0.55], glow: 2.6 });
+      a.box(0.18, 0.34, 0.2, 0x4a2a48, { pos: [0, -0.2, 0] });
       p.add(a.build(opts));
+      const elbow = pivot(p, 0, -0.36, 0);
+      const f = new PartBuilder();
+      f.ball(0.11, STEEL);
+      f.box(0.17, 0.3, 0.19, 0x4a2a48, { pos: [0, -0.13, 0] });
+      f.box(0.24, 0.24, 0.26, 0xc8354f, { pos: [0, -0.28, 0] });
+      f.box(0.07, 0.1, 0.95, 0xff2d6f, { pos: [0, -0.32, 0.55], glow: 2.6 });
+      elbow.add(f.build(opts));
+      elbows.push(elbow);
       return p;
     };
     const leg = (s: number) => {
       const p = pivot(body, s * 0.2, 0.68, 0);
       const l = new PartBuilder();
-      l.box(0.22, 0.4, 0.24, 0x4a2a48, { pos: [0, -0.18, 0] });
-      l.box(0.2, 0.34, 0.2, 0xc8354f, { pos: [0, -0.5, -0.06] });
-      l.box(0.26, 0.14, 0.42, 0x2a1830, { pos: [0, -0.61, 0.05] });
+      l.box(0.22, 0.36, 0.24, 0x4a2a48, { pos: [0, -0.16, 0] });
       p.add(l.build(opts));
+      const knee = pivot(p, 0, -0.34, 0);
+      const k = new PartBuilder();
+      k.ball(0.12, STEEL);
+      k.box(0.2, 0.3, 0.2, 0xc8354f, { pos: [0, -0.16, -0.03] });
+      k.box(0.26, 0.14, 0.42, 0x2a1830, { pos: [0, -0.27, 0.05] });
+      knee.add(k.build(opts));
+      knees.push(knee);
       return p;
     };
     [armR, armL, legR, legL] = [arm(-1), arm(1), leg(-1), leg(1)];
@@ -292,11 +309,17 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
     const leg = (side: number) => {
       const p = pivot(body, side * 0.45, 0.85, 0);
       const l = new PartBuilder();
-      l.box(0.45, 0.6, 0.5, 0x23403c, { pos: [0, -0.3, 0] });
-      l.box(0.6, 0.3, 0.75, 0x3f8f78, { pos: [0, -0.7, 0.08] });
-      for (let i = 0; i < 6; i++) l.box(0.66, 0.07, 0.08, DARK, { pos: [0, -0.83, -0.24 + i * 0.13] });
-      l.cyl(0.08, 0.08, 0.55, STEEL, { pos: [side * 0.24, -0.34, -0.14] });
+      l.box(0.45, 0.45, 0.5, 0x23403c, { pos: [0, -0.2, 0] });
+      l.cyl(0.08, 0.08, 0.4, STEEL, { pos: [side * 0.24, -0.26, -0.14] });
       p.add(l.build(opts));
+      const knee = pivot(p, 0, -0.42, 0);
+      const k = new PartBuilder();
+      k.ball(0.2, STEEL);
+      k.box(0.4, 0.26, 0.44, 0x23403c, { pos: [0, -0.14, 0] });
+      k.box(0.6, 0.3, 0.75, 0x3f8f78, { pos: [0, -0.28, 0.08] });
+      for (let i = 0; i < 6; i++) k.box(0.66, 0.07, 0.08, DARK, { pos: [0, -0.41, -0.24 + i * 0.13] });
+      knee.add(k.build(opts));
+      knees.push(knee);
       return p;
     };
     [legR, legL] = [leg(-1), leg(1)];
@@ -338,25 +361,35 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
     const arm = (s: number) => {
       const p = pivot(body, s * 0.95, 1.95, 0);
       const a = new PartBuilder();
-      a.box(0.32, 0.65, 0.36, 0x57307f, { pos: [0, -0.35, 0] });
-      a.box(0.46, 0.6, 0.5, 0x3a1d5c, { pos: [0, -0.9, 0.05] });
-      a.torus(0.3, 0.06, 0xf0b63a, { pos: [0, -0.7, 0.05], rot: [Math.PI / 2, 0, 0] });
-      a.ball(0.3, 0x1f1233, { pos: [0, -1.3, 0.1] });
-      a.ball(0.11, 0xff2d9a, { pos: [0, -1.3, 0.4], glow: 2.4 });
+      a.box(0.32, 0.6, 0.36, 0x57307f, { pos: [0, -0.3, 0] });
       p.add(a.build(opts));
+      const elbow = pivot(p, 0, -0.62, 0);
+      const f = new PartBuilder();
+      f.box(0.46, 0.6, 0.5, 0x3a1d5c, { pos: [0, -0.28, 0.05] });
+      f.torus(0.3, 0.06, 0xf0b63a, { pos: [0, -0.08, 0.05], rot: [Math.PI / 2, 0, 0] });
+      f.ball(0.3, 0x1f1233, { pos: [0, -0.68, 0.1] });
+      f.ball(0.11, 0xff2d9a, { pos: [0, -0.68, 0.4], glow: 2.4 });
+      elbow.add(f.build(opts));
+      elbows.push(elbow);
       return p;
     };
     const leg = (s: number) => {
       const p = pivot(body, s * 0.38, 0.9, 0);
       const l = new PartBuilder();
-      l.box(0.42, 0.6, 0.45, 0x1f1233, { pos: [0, -0.28, 0] });
-      l.box(0.5, 0.55, 0.55, 0x57307f, { pos: [0, -0.6, 0.02] });
-      l.box(0.58, 0.2, 0.75, 0xf0b63a, { pos: [0, -0.81, 0.1] });
+      l.box(0.42, 0.5, 0.45, 0x1f1233, { pos: [0, -0.22, 0] });
       p.add(l.build(opts));
+      const knee = pivot(p, 0, -0.45, 0);
+      const k = new PartBuilder();
+      k.box(0.5, 0.45, 0.55, 0x57307f, { pos: [0, -0.15, 0.02] });
+      k.box(0.58, 0.2, 0.75, 0xf0b63a, { pos: [0, -0.36, 0.1] });
+      knee.add(k.build(opts));
+      knees.push(knee);
       return p;
     };
     [armR, armL, legR, legL] = [arm(-1), arm(1), leg(-1), leg(1)];
     root.scale.setScalar(2.4);
   }
-  return { root, body, armR, armL, legR, legL, material };
+  const [kneeR, kneeL] = knees;
+  const [elbowR, elbowL] = elbows;
+  return { root, body, armR, armL, legR, legL, kneeR, kneeL, elbowR, elbowL, material };
 }

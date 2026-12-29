@@ -1,90 +1,68 @@
-// Toon-shading: MeshToonMaterial + inverted-hull outlines + samenvoegen van onderdelen.
+// Fysiek gebaseerde materialen (reliëf, glans, weerspiegeling) + samenvoegen van onderdelen.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-
-const gradient = new THREE.DataTexture(new Uint8Array([95, 150, 215, 255]), 4, 1, THREE.RedFormat);
-gradient.minFilter = THREE.NearestFilter;
-gradient.magFilter = THREE.NearestFilter;
-gradient.needsUpdate = true;
+import { surfaceTexture } from './surfaces';
 
 export type Surface = 'none' | 'metal' | 'stone';
 
-/** Grijswaarden rond 0.5: slijtage voor metaal, vlekken en scheurtjes voor steen. */
-function detailTexture(kind: 'metal' | 'stone'): THREE.CanvasTexture {
-  const size = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#808080';
-  g.fillRect(0, 0, size, size);
-  const dot = (light: number, alpha: number, rx: number, ry: number) => {
-    g.fillStyle = `rgba(${light},${light},${light},${alpha})`;
-    g.beginPath();
-    g.ellipse(Math.random() * size, Math.random() * size, rx, ry, Math.random() * 3, 0, Math.PI * 2);
-    g.fill();
-  };
-  const line = (light: number, alpha: number, width: number, length: number, bend: number) => {
-    g.strokeStyle = `rgba(${light},${light},${light},${alpha})`;
-    g.lineWidth = width;
-    let x = Math.random() * size;
-    let y = Math.random() * size;
-    let a = Math.random() * 6.3;
-    g.beginPath();
-    g.moveTo(x, y);
-    for (let i = 0; i < 4; i++) {
-      a += (Math.random() - 0.5) * bend;
-      g.lineTo((x += Math.cos(a) * length), (y += Math.sin(a) * length));
-    }
-    g.stroke();
-  };
-  const metal = kind === 'metal';
-  for (let i = 0; i < 2600; i++) dot(Math.random() < 0.5 ? 30 : 225, 0.09, 1 + Math.random() * 4, 1 + Math.random() * 3);
-  for (let i = 0; i < (metal ? 90 : 14); i++) dot(Math.random() < 0.6 ? 35 : 205, 0.13, 8 + Math.random() * 30, 6 + Math.random() * 22);
-  if (metal) {
-    for (let i = 0; i < 150; i++) line(245, 0.4, 1, 4 + Math.random() * 9, 0.2);
-    for (let i = 0; i < 80; i++) dot(250, 0.55, 2 + Math.random() * 4, 1 + Math.random() * 3); // afgebladderde verf
-  } else {
-    for (let i = 0; i < 45; i++) line(25, 0.55, 1.5, 8 + Math.random() * 18, 1.6);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
-}
+const LOOK = {
+  none: { roughness: 0.72, metalness: 0.05 },
+  metal: { roughness: 0.42, metalness: 0.62 },
+  stone: { roughness: 0.86, metalness: 0.02 },
+};
+const DETAIL = {
+  metal: { scale: 0.9, tone: 0.75, relief: 0.012 },
+  stone: { scale: 0.32, tone: 0.85, relief: 0.06 },
+};
 
-const details = new Map<string, THREE.CanvasTexture>();
+const details = new Map<string, THREE.DataTexture>();
 
-export function makeToonMaterial(color: THREE.ColorRepresentation = 0xffffff, vertexColors = true, surface: Surface = 'none'): THREE.MeshToonMaterial {
-  const mat = new THREE.MeshToonMaterial({ color, vertexColors, gradientMap: gradient });
-  mat.customProgramCacheKey = () => `toon-${surface}`;
+export function makeToonMaterial(color: THREE.ColorRepresentation = 0xffffff, vertexColors = true, surface: Surface = 'none'): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ color, vertexColors, ...LOOK[surface] });
+  mat.customProgramCacheKey = () => `pbr-${surface}`;
   mat.onBeforeCompile = (shader) => {
     if (surface !== 'none') {
       let map = details.get(surface);
-      if (!map) details.set(surface, (map = detailTexture(surface)));
+      if (!map) details.set(surface, (map = surfaceTexture(surface)));
+      const d = DETAIL[surface];
       shader.uniforms.detailMap = { value: map };
-      shader.uniforms.detailScale = { value: surface === 'metal' ? 0.85 : 0.28 };
       // Ruimte van het onderdeel zelf, zodat het patroon niet over bewegende ledematen glijdt.
       shader.vertexShader = 'varying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvDetailPos = position;\nvDetailNormal = normal;',
       );
-      shader.fragmentShader = 'uniform sampler2D detailMap;\nuniform float detailScale;\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\n' + shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 blend = pow(abs(normalize(vDetailNormal)), vec3(4.0));
-        blend /= blend.x + blend.y + blend.z;
-        vec3 p = vDetailPos * detailScale;
-        float wear = texture2D(detailMap, p.zy).r * blend.x + texture2D(detailMap, p.xz).r * blend.y + texture2D(detailMap, p.xy).r * blend.z;
-        diffuseColor.rgb *= 1.0 + (wear - 0.5) * ${surface === 'metal' ? '0.95' : '1.25'};`,
-      );
+      shader.fragmentShader = 'uniform sampler2D detailMap;\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\n' + shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec3 blend = pow(abs(normalize(vDetailNormal)), vec3(4.0));
+          blend /= blend.x + blend.y + blend.z;
+          vec3 dp = vDetailPos * ${d.scale.toFixed(3)};
+          vec3 detail = texture2D(detailMap, dp.zy).rgb * blend.x + texture2D(detailMap, dp.xz).rgb * blend.y + texture2D(detailMap, dp.xy).rgb * blend.z;
+          diffuseColor.rgb *= 1.0 + (detail.g - 0.5) * ${(d.tone * 2).toFixed(3)};`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.9, 0.12, 1.0);',
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          // Reliëf uit de hoogte, via de schermafgeleiden.
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          float h = detail.r * ${d.relief.toFixed(3)};
+          normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));`,
+        );
     }
-    // Randlicht op opstaande vlakken: personages en pilaren komen los van de achtergrond.
+    // Zacht randlicht: personages en pilaren komen los van de achtergrond.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
       float upright = 1.0 - clamp(dot(normal, normalize(viewMatrix[1].xyz)), 0.0, 1.0);
-      outgoingLight += vec3(0.42, 0.55, 1.0) * smoothstep(0.58, 0.72, rim) * upright * 0.3;
+      outgoingLight += vec3(0.42, 0.55, 1.0) * smoothstep(0.55, 0.95, rim) * upright * 0.16;
       #include <opaque_fragment>`,
     );
   };
@@ -129,6 +107,7 @@ export function outlineMaterial(thickness = 0.03): THREE.ShaderMaterial {
         #include <fog_fragment>
       }`,
   });
+  mat.visible = false; // realistische stijl: geen getekende randen
   outlineCache.set(thickness, mat);
   return mat;
 }
@@ -177,7 +156,6 @@ export interface BuildOpts {
 export class PartBuilder {
   private solid: THREE.BufferGeometry[] = [];
   private glows: THREE.BufferGeometry[] = [];
-  private lines: THREE.BufferGeometry[] = [];
 
   add(source: THREE.BufferGeometry, color: THREE.ColorRepresentation, o: PartOpts = {}): this {
     const geo = source.index ? source.toNonIndexed() : source;
@@ -201,9 +179,7 @@ export class PartBuilder {
       colors.set([c.r * k, c.g * k, c.b * k], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    addOutlineNormals(geo);
     (o.glow ? this.glows : this.solid).push(geo);
-    if (o.outline ?? !o.glow) this.lines.push(geo);
     return this;
   }
 
@@ -241,7 +217,6 @@ export class PartBuilder {
       group.add(mesh);
     }
     if (this.glows.length) group.add(new THREE.Mesh(mergeGeometries(this.glows), sharedGlow));
-    if (this.lines.length) group.add(new THREE.Mesh(mergeGeometries(this.lines), outlineMaterial(o.thickness ?? 0.028)));
     return group;
   }
 }

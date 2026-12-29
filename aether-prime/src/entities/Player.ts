@@ -56,6 +56,7 @@ export class Player implements Body {
   private prevVel = new THREE.Vector3();
   private prevYaw = 0;
   private coyote = 0;
+  private turning = false;
   private jumpBuffer = 0;
   private jumpWasHeld = false;
   private lungeSpeed = 0;
@@ -288,6 +289,15 @@ export class Player implements Body {
     if (this.dodgeTime > 0) this.yaw = yawOf(this.dodgeDir.x, this.dodgeDir.z);
     else if (this.aiming > 0) this.yaw = dampAngle(this.yaw, this.camYaw, 22, dt);
     else if (moving) this.yaw = dampAngle(this.yaw, yawOf(move.x, move.z), 14, dt);
+    // Stilstaan en ver omkijken: Kael zet een paar passen om mee te draaien.
+    const off = Math.atan2(Math.sin(this.camYaw - this.yaw), Math.cos(this.camYaw - this.yaw));
+    if (moving) this.turning = false;
+    else if (Math.abs(off) > 1.15) this.turning = true;
+    else if (Math.abs(off) < 0.15) this.turning = false;
+    if (this.turning) {
+      this.yaw = dampAngle(this.yaw, this.camYaw, 7, dt);
+      this.walkPhase += dt * 9;
+    }
 
     this.animate(dt, horizontal);
     this.updateCompanion(dt);
@@ -308,7 +318,7 @@ export class Player implements Body {
     const ahead = speed > 0.3 ? (this.vel.x * fwd.x + this.vel.z * fwd.z) / speed : 1;
     const strafe = speed > 0.3 ? (this.vel.x * side.x + this.vel.z * side.z) / speed : 0;
     const prev = this.walkPhase;
-    this.walkPhase += dt * speed * 1.3 * (ahead < -0.3 ? -1 : 1);
+    this.walkPhase += dt * speed * 1.65 * (ahead < -0.3 ? -1 : 1);
     if (run > 0.4 && Math.floor(prev / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) this.game.audio.footstep();
     const s = Math.sin(this.walkPhase);
     const c = Math.cos(this.walkPhase);
@@ -336,6 +346,19 @@ export class Player implements Body {
       headX: -run * 0.08,
       headY: Math.sin(time * 0.45) * 0.3 * (1 - run),
     };
+
+    if (this.turning && this.onGround) {
+      pose.legR = s * 0.3;
+      pose.legL = -s * 0.3;
+      pose.kneeR = 0.1 + Math.max(0, -c) * 0.7;
+      pose.kneeL = 0.1 + Math.max(0, c) * 0.7;
+    }
+    // Hoofd en romp kijken mee waar de camera kijkt.
+    const look = clamp(Math.atan2(Math.sin(this.camYaw - this.yaw), Math.cos(this.camYaw - this.yaw)), -1.1, 1.1);
+    if (speed < 1) {
+      pose.headY = look * 0.65;
+      pose.twist += look * 0.2;
+    }
 
     if (!this.onGround) {
       const rising = clamp(this.vel.y / 10, -1, 1);
@@ -459,7 +482,8 @@ export class Player implements Body {
 
     const squash = clamp(this.squash.to(0, 260, 15, dt), -0.3, 0.25);
     r.root.scale.set(1 - squash * 0.55, 1 + squash, 1 - squash * 0.55);
-    const bob = Math.abs(c) * 0.13 * run + breathe * 0.018;
+    // Korte zweeffase per pas: daardoor lijken de voeten niet te schuiven.
+    const bob = Math.pow(Math.abs(c), 1.5) * 0.19 * run + breathe * 0.018;
 
     r.body.position.y = 0.95 + bob + hop + Math.min(0, squash) * 0.8;
     r.body.rotation.set(pitch, value.hipYaw, roll + value.roll);

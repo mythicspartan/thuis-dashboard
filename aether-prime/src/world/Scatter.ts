@@ -46,7 +46,7 @@ export class Scatter {
 
   constructor(scene: THREE.Scene, world: World, dense: boolean) {
     // Buitengrond waarop het woud staat.
-    const ground = new THREE.Mesh(new THREE.RingGeometry(ARENA_RADIUS + 0.5, 92, 96).rotateX(-Math.PI / 2), makeToonMaterial(0x2b2350, false));
+    const ground = new THREE.Mesh(new THREE.RingGeometry(ARENA_RADIUS + 0.5, 92, 96).rotateX(-Math.PI / 2), makeToonMaterial(0x2b2350, false, 'stone'));
     ground.position.y = -0.6;
     scene.add(ground);
 

@@ -137,6 +137,31 @@ export class Enemy implements Body {
     this.burnTime = Math.max(this.burnTime, seconds);
   }
 
+  private fall: { vel: THREE.Vector3; spin: number; time: number } | null = null;
+
+  /** Neergaan: achterover wegtuimelen. Geeft false zolang het lijf nog valt. */
+  die(from: THREE.Vector3): void {
+    this.dead = true;
+    const away = this.pos.clone().sub(from).setY(0).normalize();
+    this.fall = { vel: away.multiplyScalar(9).setY(7), spin: 9, time: 0.55 };
+    this.model.material.emissive.setRGB(0.5, 0.5, 0.5);
+  }
+
+  updateCorpse(dt: number): boolean {
+    const f = this.fall!;
+    f.time -= dt;
+    f.vel.y -= GRAVITY * dt;
+    const root = this.model.root;
+    root.position.addScaledVector(f.vel, dt);
+    root.rotation.x -= f.spin * dt;
+    this.model.armR.rotation.z -= dt * 6;
+    this.model.armL.rotation.z += dt * 6;
+    const ground = this.game.world.groundHeight(root.position.x, root.position.z, 0.3, root.position.y + 1);
+    root.position.y = Math.max(ground, root.position.y);
+    this.model.material.emissive.multiplyScalar(Math.exp(-6 * dt));
+    return f.time > 0;
+  }
+
   destroy(): void {
     this.dead = true;
     this.game.scene.remove(this.model.root);
@@ -351,21 +376,40 @@ export class Enemy implements Body {
       body.rotation.x = clamp(this.vel.dot(this.forward()) * 0.05, -0.4, 0.4);
       return;
     }
-    body.position.y = 0;
+    const { kneeR, kneeL, elbowR, elbowL } = this.model;
     const speed = Math.hypot(this.vel.x, this.vel.z);
-    this.phase += dt * speed * (this.kind === 'shield' ? 1.3 : 1.7);
-    const s = Math.sin(this.phase) * clamp(speed / 4, 0, 1);
-    legR.rotation.x = s * 0.8;
-    legL.rotation.x = -s * 0.8;
-    let r = -s * 0.7;
-    let l = s * 0.7;
-    if (this.state === 'windup') r = l = -2.4;
-    else if (this.state === 'attack') r = l = -0.9;
-    if (this.kind === 'shield') {
-      l = this.state === 'windup' ? -0.5 : 0; // het schild blijft voor het lijf
-    }
-    armR.rotation.x = damp(armR.rotation.x, r, 16, dt);
-    armL.rotation.x = damp(armL.rotation.x, l, 16, dt);
-    body.rotation.x = this.kind === 'berserker' ? clamp(speed * 0.035, 0, 0.3) : 0;
+    const heavy = this.kind !== 'berserker';
+    this.phase += dt * speed * (heavy ? 1.3 : 1.7);
+    const walk = clamp(speed / 4, 0, 1);
+    const s = Math.sin(this.phase) * walk;
+    const c = Math.cos(this.phase);
+    const rest = 1 - walk;
+    const breathe = Math.sin(this.age * 2.4 + this.phase) * rest;
+    const air = !this.onGround;
+    const wind = this.state === 'windup';
+    const hit = this.state === 'attack';
+    const after = this.state === 'recover' ? Math.max(0, 1 - this.stateTime * 2.5) : 0;
+
+    const ease = (o: THREE.Object3D | undefined, axis: 'x' | 'y' | 'z', to: number, rate = 14) => {
+      if (o) o.rotation[axis] = damp(o.rotation[axis], to, rate, dt);
+    };
+    ease(legR, 'x', air ? -0.8 : wind ? -0.35 : hit ? 0.7 : s * 0.8, 20);
+    ease(legL, 'x', air ? 0.3 : wind ? 0.25 : hit ? -0.8 : -s * 0.8, 20);
+    ease(kneeR, 'x', air ? 1.4 : wind ? 0.7 : 0.1 + Math.max(0, -c) * 1.2 * walk, 20);
+    ease(kneeL, 'x', air ? 0.7 : wind ? 0.6 : 0.1 + Math.max(0, c) * 1.2 * walk, 20);
+
+    // Uithalen: ver naar achteren, dan snel door, en rustig terug.
+    const shield = this.kind === 'shield';
+    ease(armR, 'x', wind ? -2.7 : hit ? -0.5 : after ? -0.2 : -s * 0.7 + breathe * 0.06, hit ? 30 : 12);
+    ease(armL, 'x', shield ? (wind ? -0.5 : breathe * 0.04) : wind ? -2.3 : hit ? -0.7 : after ? -0.2 : s * 0.7 - breathe * 0.06, hit ? 30 : 12);
+    ease(armR, 'z', -0.12 - rest * 0.08 - breathe * 0.05);
+    ease(armL, 'z', shield ? 0 : 0.12 + rest * 0.08 + breathe * 0.05);
+    ease(elbowR, 'x', wind ? -1.6 : hit ? -0.1 : -0.35 - walk * 0.6, hit ? 30 : 12);
+    ease(elbowL, 'x', wind ? -1.4 : hit ? -0.1 : -0.35 - walk * 0.6, hit ? 30 : 12);
+
+    ease(body, 'y', wind ? -0.6 : hit ? 0.55 : after ? 0.3 : s * 0.16, hit ? 28 : 10);
+    ease(body, 'x', wind ? -0.22 : hit ? 0.42 : (heavy ? 0.04 : clamp(speed * 0.045, 0, 0.35)) + breathe * 0.02, 14);
+    body.rotation.z = Math.cos(this.phase) * 0.07 * walk * (heavy ? 1.4 : 1) + Math.sin(this.age * 1.1 + this.phase) * 0.03 * rest;
+    body.position.y = Math.abs(c) * (heavy ? 0.09 : 0.02) * walk + breathe * 0.025;
   }
 }
