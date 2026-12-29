@@ -4,6 +4,7 @@ import { clamp, damp, dampAngle, fromYaw, rand, yawOf } from '../core/math';
 import { buildBoltBot, buildKael, type KaelRig } from './models';
 import { GRAVITY } from '../world/Arena';
 import { Spring, keyframes } from '../core/spring';
+import { RUN, cycle } from '../core/cycle';
 import { Scarf, SwingTrail } from '../fx/Ribbons';
 import type { Body } from '../world/World';
 import type { Game } from '../game';
@@ -57,6 +58,13 @@ export class Player implements Body {
   private prevYaw = 0;
   private coyote = 0;
   private turning = false;
+  private idleTime = 0;
+  private fidget = -1;
+  private fidgetCount = 0;
+  private blink = 2;
+  private flinch = new Spring();
+  private beardSwing = new Spring();
+  private flip = 0;
   private jumpBuffer = 0;
   private jumpWasHeld = false;
   private lungeSpeed = 0;
@@ -136,6 +144,7 @@ export class Player implements Body {
   hurt(amount: number, from?: THREE.Vector3): boolean {
     if (this.invulnerable > 0 || this.hp <= 0) return false;
     this.hp = Math.max(0, this.hp - amount);
+    this.flinch.v += 9;
     this.invulnerable = 0.45;
     this.sinceHurt = 0;
     if (from) {
@@ -206,6 +215,7 @@ export class Player implements Body {
         this.jumpBuffer = 0;
         this.squash.v += 2.6;
         this.jumps = 2;
+        this.flip = 0.55;
         this.vel.y = 11.5;
         this.boost = 0.35;
         this.launched = false;
@@ -279,7 +289,7 @@ export class Player implements Body {
       for (const n of this.rig.nozzles) {
         const p = n.getWorldPosition(new THREE.Vector3());
         for (let i = 0; i < 2; i++) {
-          fx.particle(p, new THREE.Vector3(rand(-1, 1), rand(-9, -5), rand(-1, 1)), i ? 0xffd23a : 0x3db8ff, rand(0.2, 0.4), 0.22, 0, 2);
+          fx.particle(p, new THREE.Vector3(rand(-1, 1), rand(-9, -5), rand(-1, 1)), i ? 0xffd23a : 0x3db8ff, rand(0.11, 0.22), 0.18, 0, 2);
         }
       }
     }
@@ -318,35 +328,77 @@ export class Player implements Body {
     const ahead = speed > 0.3 ? (this.vel.x * fwd.x + this.vel.z * fwd.z) / speed : 1;
     const strafe = speed > 0.3 ? (this.vel.x * side.x + this.vel.z * side.z) / speed : 0;
     const prev = this.walkPhase;
-    this.walkPhase += dt * speed * 1.65 * (ahead < -0.3 ? -1 : 1);
+    this.walkPhase += dt * speed * 1.38 * (ahead < -0.3 ? -1 : 1);
     if (run > 0.4 && Math.floor(prev / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) this.game.audio.footstep();
     const s = Math.sin(this.walkPhase);
     const c = Math.cos(this.walkPhase);
-    const stride = run * (0.35 + 0.65 * Math.abs(ahead));
     const breathe = Math.sin(time * 2.1) * (1 - run);
     const shift = Math.sin(time * 0.7) * (1 - run);
 
+    // Stand en renpas worden gemengd op snelheid.
+    const phase = this.walkPhase;
+    const half = phase + Math.PI;
+    const mix = (idle: number, running: number) => idle + (running - idle) * run;
+    const reach = 0.4 + 0.6 * Math.abs(ahead);
     const pose: Pose = {
-      armRx: -s * 0.95 * run - 0.1 + breathe * 0.04,
-      armRz: -0.16 - breathe * 0.05 - run * 0.08,
-      armLx: s * 0.95 * run + breathe * 0.04,
-      armLz: 0.16 + breathe * 0.05 + run * 0.08,
-      elbR: -0.3 - run * 0.7 - Math.max(0, -s) * 0.4 * run,
-      elbL: -0.25 - run * 0.7 - Math.max(0, s) * 0.4 * run,
-      legR: s * 1.0 * stride,
-      legL: -s * 1.0 * stride,
-      legRz: -strafe * c * 0.35 * run - 0.03 - shift * 0.04,
-      legLz: strafe * c * 0.35 * run + 0.03 - shift * 0.04,
-      kneeR: 0.08 + Math.max(0, -c) * 1.45 * run,
-      kneeL: 0.08 + Math.max(0, c) * 1.45 * run,
-      lean: run * 0.2 * ahead + breathe * 0.025,
-      twist: s * 0.22 * run,
-      roll: -c * 0.05 * run + shift * 0.035,
-      hipYaw: -s * 0.16 * run,
-      headX: -run * 0.08,
-      headY: Math.sin(time * 0.45) * 0.3 * (1 - run),
+      armRx: mix(-0.12 + breathe * 0.05, cycle(phase, RUN.arm) - 0.1),
+      armRz: mix(-0.2 - breathe * 0.06, -0.3),
+      armLx: mix(breathe * 0.05, cycle(half, RUN.arm)),
+      armLz: mix(0.2 + breathe * 0.06, 0.3),
+      elbR: mix(-0.35, cycle(phase, RUN.elbow)),
+      elbL: mix(-0.3, cycle(half, RUN.elbow)),
+      legR: mix(-0.06, cycle(phase, RUN.leg) * reach),
+      legL: mix(0.06, cycle(half, RUN.leg) * reach),
+      legRz: -strafe * c * 0.35 * run - 0.05 - shift * 0.05,
+      legLz: strafe * c * 0.35 * run + 0.05 - shift * 0.05,
+      kneeR: mix(0.14 + Math.max(0, -shift) * 0.22, cycle(phase, RUN.knee) * reach),
+      kneeL: mix(0.14 + Math.max(0, shift) * 0.22, cycle(half, RUN.knee) * reach),
+      lean: mix(breathe * 0.035, 0.24 * ahead),
+      twist: cycle(phase, RUN.twist) * run,
+      roll: -c * 0.05 * run + shift * 0.055,
+      hipYaw: -cycle(phase, RUN.twist) * 0.6 * run,
+      headX: mix(breathe * 0.02, -0.14),
+      headY: Math.sin(time * 0.45) * 0.25 * (1 - run),
     };
 
+    // Na een paar seconden stilstaan doet Kael iets: rondkijken, baard strelen, spierballen tonen.
+    this.idleTime = run < 0.05 && this.onGround && this.anim === 'none' && this.aiming <= 0 && !this.turning && this.sinceHurt > 2 ? this.idleTime + dt : 0;
+    if (this.idleTime > 4.5 && this.fidget < 0) this.fidget = 0;
+    if (this.idleTime === 0) this.fidget = -1;
+    if (this.fidget >= 0) {
+      this.fidget += dt;
+      const length = 2.6;
+      const k = (keys: [number, number][]) => keyframes(this.fidget / length, keys);
+      const blend = k([[0, 0], [0.18, 1], [0.8, 1], [1, 0]]);
+      const to = (joint: keyof Pose, value: number) => (pose[joint] += (value - pose[joint]) * blend);
+      switch (this.fidgetCount % 3) {
+        case 0: // rondkijken
+          to('headY', k([[0, 0], [0.25, 0.9], [0.45, 0.9], [0.65, -0.9], [0.82, -0.9], [1, 0]]));
+          to('twist', k([[0, 0], [0.25, 0.3], [0.65, -0.3], [1, 0]]));
+          to('armLx', -0.5);
+          break;
+        case 1: // baard strelen
+          to('armLx', -0.95);
+          to('armLz', -0.55);
+          to('elbL', -1.85 + Math.sin(this.fidget * 9) * 0.22);
+          to('headX', 0.16);
+          break;
+        default: // spierballen
+          to('armLz', 1.45);
+          to('armRz', -1.45);
+          to('armLx', -0.15);
+          to('armRx', -0.15);
+          to('elbL', -2.15 - Math.sin(this.fidget * 11) * 0.12);
+          to('elbR', -2.15 - Math.sin(this.fidget * 11) * 0.12);
+          to('lean', -0.16);
+          to('headX', -0.12);
+      }
+      if (this.fidget >= length) {
+        this.fidget = -1;
+        this.idleTime = 0;
+        this.fidgetCount++;
+      }
+    }
     if (this.turning && this.onGround) {
       pose.legR = s * 0.3;
       pose.legL = -s * 0.3;
@@ -464,6 +516,13 @@ export class Player implements Body {
       pose.headY = -pose.twist * 0.6;
     }
 
+    // Schok bij schade.
+    const flinch = this.flinch.to(0, 180, 12, dt);
+    pose.lean -= flinch * 0.5;
+    pose.headX -= flinch * 0.6;
+    pose.armLz += Math.abs(flinch) * 0.9;
+    pose.armRz -= Math.abs(flinch) * 0.9;
+
     const value = {} as Pose;
     for (const joint of JOINTS) {
       // Armen iets losser dan de romp: dat geeft naslepen.
@@ -483,7 +542,7 @@ export class Player implements Body {
     const squash = clamp(this.squash.to(0, 260, 15, dt), -0.3, 0.25);
     r.root.scale.set(1 - squash * 0.55, 1 + squash, 1 - squash * 0.55);
     // Korte zweeffase per pas: daardoor lijken de voeten niet te schuiven.
-    const bob = Math.pow(Math.abs(c), 1.5) * 0.19 * run + breathe * 0.018;
+    const bob = cycle(phase, RUN.bob) * run + breathe * 0.02;
 
     r.body.position.y = 0.95 + bob + hop + Math.min(0, squash) * 0.8;
     r.body.rotation.set(pitch, value.hipYaw, roll + value.roll);
@@ -496,6 +555,32 @@ export class Player implements Body {
         this.springs[joint].v = 0;
       }
     }
+
+    // Dubbele sprong: een salto, opgetrokken tot een bal.
+    if (this.flip > 0 && this.dodgeTime <= 0) {
+      this.flip = this.onGround ? 0 : Math.max(0, this.flip - dt);
+      const k = 1 - this.flip / 0.55;
+      r.body.rotation.x = k * k * (3 - 2 * k) * Math.PI * 2;
+      for (const [joint, v] of [['legR', -1.5], ['legL', -1.2], ['kneeR', 2.1], ['kneeL', 1.8]] as const) {
+        this.springs[joint].x = value[joint] = v;
+        this.springs[joint].v = 0;
+      }
+    }
+
+    // Gezicht: knipperen, wenkbrauwen naar stemming, baard zwaait na.
+    this.blink -= dt;
+    if (this.blink < -0.13) this.blink = rand(1.5, 4.5);
+    const hurt = this.sinceHurt < 0.5;
+    const fierce = this.anim !== 'none' || this.aiming > 0;
+    const shut = hurt ? 0.75 : this.blink < 0 ? Math.sin((-this.blink / 0.13) * Math.PI) : fierce ? 0.28 : 0.02;
+    for (const lid of r.lids) lid.scale.y = Math.max(0.02, shut);
+    r.brows.forEach((brow, i) => {
+      const side = i === 0 ? -1 : 1;
+      brow.position.y = damp(brow.position.y, hurt ? 0.25 : fierce ? 0.19 : 0.218 + breathe * 0.004, 18, dt);
+      brow.rotation.z = damp(brow.rotation.z, hurt ? -side * 0.35 : fierce ? side * 0.22 : 0, 18, dt);
+    });
+    r.beard.rotation.x = this.beardSwing.to(clamp(-run * 0.35 * ahead + this.vel.y * 0.02 - bob * 1.6, -0.75, 0.45), 90, 7, dt);
+    r.beard.rotation.z = clamp(-roll * 1.8 - strafe * run * 0.15, -0.35, 0.35);
 
     r.torso.rotation.set(value.lean, value.twist, -value.roll * 0.6);
     r.head.rotation.set(value.headX - value.lean * 0.35, value.headY - value.twist * 0.35, -roll * 0.5);

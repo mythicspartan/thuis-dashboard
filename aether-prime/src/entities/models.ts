@@ -64,6 +64,9 @@ export interface KaelRig {
   kneeL: THREE.Group;
   hand: THREE.Group;
   nozzles: THREE.Object3D[];
+  lids: THREE.Object3D[];
+  brows: THREE.Object3D[];
+  beard: THREE.Group;
 }
 
 const ARMOR = 0x2557c7;
@@ -152,30 +155,41 @@ export function buildKael(): KaelRig {
   const nozzles = [-1, 1].map((s) => pivot(torso, s * 0.25, -0.02, -0.47));
 
   const h = new PartBuilder();
+  const beard = pivot(head, 0, -0.02, 0.2);
+  const bh = new PartBuilder();
+  const brows: THREE.Object3D[] = [];
+  const lids: THREE.Object3D[] = [];
   // Helm met neusstuk en kam
   h.add(dome(0.33, 0.46), ARMOR, { pos: [0, 0.17, -0.03], rot: [-0.22, 0, 0], scale: [1.04, 1, 1.06] });
   h.torus(0.325, 0.035, GOLD, { pos: [0, 0.215, -0.02], rot: [Math.PI / 2 - 0.22, 0, 0], scale: [1.04, 1.06, 1] });
   h.add(horn([[0, 0.28, 0.27], [0, 0.55, 0.05], [0, 0.48, -0.25], [0, 0.3, -0.4]], 0.06), GOLD, {});
   for (const s of [-1, 1]) {
     eye(h, s * 0.105, 0.11, 0.245, 0.082, 0x2fd8ff);
-    // Zware wenkbrauwen
-    h.add(new THREE.CapsuleGeometry(0.038, 0.11, 6, 12), BEARD, { pos: [s * 0.115, 0.215, 0.3], rot: [0, 0, Math.PI / 2 + s * 0.28] });
+    // Zware wenkbrauwen en oogleden (bewegen mee met de stemming)
+    const brow = pivot(head, s * 0.115, 0.215, 0.3);
+    brow.add(new PartBuilder().add(new THREE.CapsuleGeometry(0.038, 0.11, 6, 12), BEARD, { rot: [0, 0, Math.PI / 2 + s * 0.28] }).build());
+    brows.push(brow);
+    const lid = pivot(head, s * 0.105, 0.208, 0.262);
+    lid.add(new PartBuilder().ball(0.09, SKIN, { pos: [0, -0.098, 0], scale: [1, 1.18, 0.82] }).build());
+    lid.scale.y = 0.02;
+    lids.push(lid);
     h.add(horn([[0, 0, 0], [s * 0.2, 0.02, 0], [s * 0.3, 0.16, 0.02], [s * 0.3, 0.36, 0.08]], 0.09), 0xfdf3d8, { pos: [s * 0.27, 0.22, -0.04] });
     h.torus(0.09, 0.024, GOLD, { pos: [s * 0.3, 0.22, -0.04], rot: [0, Math.PI / 2, 0] });
     h.ball(0.075, SKIN, { pos: [s * 0.3, 0.04, -0.02], scale: [0.55, 1, 0.85] });
     // Snor en baardvlechten
     h.add(horn([[0, 0, 0], [s * 0.13, -0.03, 0.02], [s * 0.21, -0.14, 0], [s * 0.2, -0.24, 0]], 0.065), BEARD, { pos: [s * 0.02, -0.02, 0.31] });
-    h.add(horn([[0, 0, 0], [s * 0.04, -0.17, 0.05], [s * 0.02, -0.36, 0.02]], 0.085), BEARD, { pos: [s * 0.13, -0.08, 0.21] });
-    h.torus(0.043, 0.016, GOLD, { pos: [s * 0.165, -0.3, 0.24], rot: [Math.PI / 2, 0, 0] });
+    bh.add(horn([[0, 0, 0], [s * 0.04, -0.17, 0.05], [s * 0.02, -0.36, 0.02]], 0.085), BEARD, { pos: [s * 0.13, -0.06, 0.01] });
+    bh.torus(0.043, 0.016, GOLD, { pos: [s * 0.165, -0.28, 0.04], rot: [Math.PI / 2, 0, 0] });
   }
   h.ball(0.085, 0xe08a5c, { pos: [0, 0.035, 0.33], scale: [1, 0.9, 0.95] });
-  h.ball(0.2, BEARD, { pos: [0, -0.14, 0.15], scale: [1.15, 0.85, 0.8] });
-  h.add(horn([[0, 0, 0], [0, -0.2, 0.09], [0, -0.42, 0.04]], 0.15), BEARD, { pos: [0, -0.12, 0.2] });
+  bh.ball(0.2, BEARD, { pos: [0, -0.12, -0.05], scale: [1.15, 0.85, 0.8] });
+  bh.add(horn([[0, 0, 0], [0, -0.2, 0.09], [0, -0.42, 0.04]], 0.15), BEARD, { pos: [0, -0.1, 0] });
   // Gloeiende runen in de baard
-  h.box(0.028, 0.11, 0.028, RUNE, { pos: [0, -0.22, 0.385], glow: 2.6 });
-  h.box(0.09, 0.026, 0.028, RUNE, { pos: [0, -0.2, 0.39], glow: 2.6 });
-  h.octa(0.032, RUNE, { pos: [0, -0.33, 0.35], glow: 2.6 });
-  for (const s of [-1, 1]) h.octa(0.026, RUNE, { pos: [s * 0.12, -0.19, 0.34], glow: 2.6 });
+  bh.box(0.028, 0.11, 0.028, RUNE, { pos: [0, -0.2, 0.185], glow: 2.6 });
+  bh.box(0.09, 0.026, 0.028, RUNE, { pos: [0, -0.18, 0.19], glow: 2.6 });
+  bh.octa(0.032, RUNE, { pos: [0, -0.31, 0.15], glow: 2.6 });
+  for (const s of [-1, 1]) bh.octa(0.026, RUNE, { pos: [s * 0.12, -0.17, 0.14], glow: 2.6 });
+  beard.add(bh.build({ material: sharedToon }));
   head.add(h.build({ material: sharedToon }));
 
   for (const [s, a] of [[-1, right], [1, left]] as const) {
@@ -202,7 +216,7 @@ export function buildKael(): KaelRig {
     root, body, torso, head,
     armR: right.shoulder, armL: left.shoulder, elbowR: right.elbow, elbowL: left.elbow,
     legR: lr.hip, legL: ll.hip, kneeR: lr.knee, kneeL: ll.knee,
-    hand, nozzles,
+    hand, nozzles, lids, brows, beard,
   };
 }
 

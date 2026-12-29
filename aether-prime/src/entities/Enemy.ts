@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, flatDist, fromYaw, rand, yawOf } from '../core/math';
 import { disposeModel } from '../core/toon';
-import { Spring } from '../core/spring';
+import { Spring, keyframes } from '../core/spring';
+import { RUN, cycle } from '../core/cycle';
 import { buildEnemy, type EnemyKind, type EnemyModel } from './models';
 import { GRAVITY } from '../world/Arena';
 import type { Body } from '../world/World';
@@ -53,6 +54,8 @@ export class Enemy implements Body {
   private hasHit = false;
   private stuck = 0;
   private leapCooldown = 0;
+  private taunt = -1;
+  private tauntWait = rand(2, 6);
   private wobble = new Spring();
   private tiltX = new Spring();
   private tiltZ = new Spring();
@@ -382,6 +385,8 @@ export class Enemy implements Body {
     this.phase += dt * speed * (heavy ? 1.3 : 1.7);
     const walk = clamp(speed / 4, 0, 1);
     const s = Math.sin(this.phase) * walk;
+    const gait = this.phase;
+    const step = (keys: readonly number[], offset = 0) => cycle(gait + offset, keys) * walk * (heavy ? 0.65 : 1);
     const c = Math.cos(this.phase);
     const rest = 1 - walk;
     const breathe = Math.sin(this.age * 2.4 + this.phase) * rest;
@@ -393,10 +398,10 @@ export class Enemy implements Body {
     const ease = (o: THREE.Object3D | undefined, axis: 'x' | 'y' | 'z', to: number, rate = 14) => {
       if (o) o.rotation[axis] = damp(o.rotation[axis], to, rate, dt);
     };
-    ease(legR, 'x', air ? -0.8 : wind ? -0.35 : hit ? 0.7 : s * 0.8, 20);
-    ease(legL, 'x', air ? 0.3 : wind ? 0.25 : hit ? -0.8 : -s * 0.8, 20);
-    ease(kneeR, 'x', air ? 1.4 : wind ? 0.7 : 0.1 + Math.max(0, -c) * 1.2 * walk, 20);
-    ease(kneeL, 'x', air ? 0.7 : wind ? 0.6 : 0.1 + Math.max(0, c) * 1.2 * walk, 20);
+    ease(legR, 'x', air ? -0.8 : wind ? -0.35 : hit ? 0.7 : step(RUN.leg), 22);
+    ease(legL, 'x', air ? 0.3 : wind ? 0.25 : hit ? -0.8 : step(RUN.leg, Math.PI), 22);
+    ease(kneeR, 'x', air ? 1.4 : wind ? 0.7 : 0.12 + step(RUN.knee), 22);
+    ease(kneeL, 'x', air ? 0.7 : wind ? 0.6 : 0.12 + step(RUN.knee, Math.PI), 22);
 
     // Uithalen: ver naar achteren, dan snel door, en rustig terug.
     const shield = this.kind === 'shield';
@@ -410,6 +415,38 @@ export class Enemy implements Body {
     ease(body, 'y', wind ? -0.6 : hit ? 0.55 : after ? 0.3 : s * 0.16, hit ? 28 : 10);
     ease(body, 'x', wind ? -0.22 : hit ? 0.42 : (heavy ? 0.04 : clamp(speed * 0.045, 0, 0.35)) + breathe * 0.02, 14);
     body.rotation.z = Math.cos(this.phase) * 0.07 * walk * (heavy ? 1.4 : 1) + Math.sin(this.age * 1.1 + this.phase) * 0.03 * rest;
-    body.position.y = Math.abs(c) * (heavy ? 0.09 : 0.02) * walk + breathe * 0.025;
+    body.position.y = (heavy ? Math.abs(c) * 0.09 * walk : step(RUN.bob)) + breathe * 0.025;
+
+    // Brullen bij het verschijnen, en af en toe de speler uitdagen.
+    let roar = this.age < 1.3 ? keyframes(this.age / 1.3, [[0.2, 0], [0.45, 1], [0.8, 1], [1, 0]]) : 0;
+    if (this.state === 'chase' && this.onGround && this.stun <= 0) this.tauntWait -= dt;
+    if (this.tauntWait <= 0 && this.taunt < 0 && speed < 1.5) this.taunt = 0;
+    if (this.taunt >= 0) {
+      this.taunt += dt;
+      roar = Math.max(roar, keyframes(this.taunt / 1.1, [[0, 0], [0.2, 1], [0.8, 1], [1, 0]]));
+      if (this.taunt > 1.1 || wind || hit) {
+        this.taunt = -1;
+        this.tauntWait = rand(5, 11);
+      }
+    }
+    if (roar > 0) {
+      const shake = Math.sin(this.age * 38) * 0.08 * roar;
+      armR.rotation.x += (-1.1 - armR.rotation.x) * roar;
+      armR.rotation.z += (-1.25 + shake - armR.rotation.z) * roar;
+      if (!shield) {
+        armL.rotation.x += (-1.1 - armL.rotation.x) * roar;
+        armL.rotation.z += (1.25 - shake - armL.rotation.z) * roar;
+      }
+      body.rotation.x += (-0.3 - body.rotation.x) * roar;
+      if (elbowR) elbowR.rotation.x += (-1.2 - elbowR.rotation.x) * roar;
+      if (elbowL) elbowL.rotation.x += (-1.2 - elbowL.rotation.x) * roar;
+    }
+    // Versuft: armen maaien en het lijf tolt.
+    if (this.stun > 0) {
+      const t = this.age * 14;
+      armR.rotation.x = -1.4 + Math.sin(t) * 1.1;
+      if (!shield) armL.rotation.x = -1.4 + Math.cos(t) * 1.1;
+      body.rotation.z = Math.sin(t * 0.5) * 0.22;
+    }
   }
 }
