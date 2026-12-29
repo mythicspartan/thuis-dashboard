@@ -498,7 +498,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-26.2';
+  var APP_VER = '2026-12-29.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1352,11 +1352,10 @@
       ${done.length ? `<h2 class="sec">✓ In de kar</h2><div class="items">${done.map(row).join('')}</div>` : ''}`;
   }
 
-  /* ---- boodschappen-koppeling met de Alexa-boodschappenlijst ----
-     Het dashboard zet wijzigingen als {n, ops, dev} in Logic-variabele SHOP_REQ. Flow "Dashboard – boodschappen naar Alexa-lijst"
-     voert ze uit (toevoegen gaat via een stil Alexa-commando op de Echo, afvinken en verwijderen via de Echo-app) en schrijft de
-     open items als {ts, done, items:[{id,t}]} in BOODSCHAPPEN. Flow "… ophalen (elke 2 min)" houdt BOODSCHAPPEN bij, zodat wat
-     op de telefoon (Alexa-app) of tegen Alexa gezegd wordt hier verschijnt. */
+  /* ---- boodschappen-koppeling met FamilyWall ----
+     Het dashboard zet wijzigingen als {n, ops} in Logic-variabele SHOP_REQ. Flow "Dashboard – boodschappen synchroniseren (FamilyWall)"
+     voert ze uit in FamilyWall en schrijft de open items als {ts, done, src, list, items:[{id,t}]} in BOODSCHAPPEN. De flow draait ook
+     elke minuut, zodat wat op de telefoon of tegen Alexa gezegd wordt hier verschijnt. */
   let shopIds = LS.get('shopIds', {}), shopSt = LS.get('shopSt', { ts: 0, err: '' }), shopBusy = false, shopSentAt = 0, shopSendT = 0;
   const shopOn = () => S.shopLink !== false && !!cfg.ip && !!cfg.key;
   const nrm = x => String(x || '').toLowerCase().replace(/[^0-9a-zà-ÿ]+/g, '');
@@ -1377,8 +1376,7 @@
     try {
       if (!(await shopIdsGet())) { shopSt.err = 'novar'; return; }
       const ops = S.shopQ.slice(-60), n = ops[ops.length - 1].s;
-      const dev = S.shopEcho && speakers.some(x => x.id === S.shopEcho) ? S.shopEcho : undefined;
-      if (!(await setVar(shopIds.req, JSON.stringify({ n, ops, dev })))) throw 0;
+      if (!(await setVar(shopIds.req, JSON.stringify({ n, ops })))) throw 0;
       shopSentAt = Date.now(); shopSt.err = '';
       [9000, 18000, 30000, 50000].forEach(t => setTimeout(shopPull, t));
     } catch (e) { shopSt.err = e && (e.status === 401 || e.status === 403) ? 'scope' : 'net'; }
@@ -1386,10 +1384,10 @@
   }
   function shopMerge(o) {
     S.shopQ = (S.shopQ || []).filter(q => q.s > (o.done || 0));
-    const src = o.src || 'alexa';
-    if (src === 'none') return;
-    if (S.shopSrc && S.shopSrc !== src) {   // overgestapt (bv. Alexa -> Bring!): eigen items meenemen, items van de oude lijst laten vallen
-      S.shop = S.shop.filter(i => i.done || i.m || !i.aid); S.shop.forEach(i => delete i.aid); S.shopLinked = false;
+    if (o.login) return;   // niet aangemeld: laten staan wat er staat
+    const src = (o.src || '') + (o.list ? ':' + o.list : '');
+    if (S.shopSrc && S.shopSrc !== src) {   // andere lijst gekozen: eigen items meenemen, items van de oude lijst laten vallen
+      S.shop = S.shop.filter(i => i.done || !i.aid); S.shopLinked = false;
     }
     S.shopSrc = src;
     const Q = S.shopQ, items = o.items.filter(a => a && a.id && a.t), used = new Set();
@@ -1401,7 +1399,7 @@
       if (l) { used.add(l); l.aid = a.id; if (l.done && !pendGone(a)) l.done = false; }
       else if (!pendGone(a)) { l = { id: uid(), t: a.t, done: false, aid: a.id }; used.add(l); S.shop.push(l); }
     }
-    for (const i of S.shop) if (!used.has(i) && i.aid) { i.done = true; delete i.aid; }  // afgevinkt of verwijderd via telefoon / Alexa
+    for (const i of S.shop) if (!used.has(i) && i.aid) { i.done = true; delete i.aid; }  // afgevinkt of verwijderd via de telefoon
     if (!S.shopLinked) { S.shopLinked = true; S.shop.filter(i => !i.done && !i.aid).forEach(i => shopQ({ o: 'add', t: i.t })); }
   }
   async function shopPull() {
@@ -1412,9 +1410,9 @@
       const v = await api('/manager/logic/variable/' + shopIds.list);
       let o = null; try { o = JSON.parse((v && v.value) || 'null'); } catch {}
       if (!o || !Array.isArray(o.items)) { shopSt.err = 'wait'; return; }
-      shopMerge(o); shopSt = { ts: o.ts || Date.now(), err: o.login ? 'login' : o.err ? 'homey' : '', msg: o.login || o.err || '', src: o.src || 'alexa' };
+      shopMerge(o); shopSt = { ts: o.ts || Date.now(), err: o.login ? 'login' : o.err ? 'homey' : '', msg: o.login || o.err || '', src: o.src || '' };
       if ((S.shopQ || []).length && Date.now() - shopSentAt > 45000) shopSend();
-      if (o.src === 'bring') await fwPull();
+      await fwPull();
     } catch (e) {
       if (e && e.status === 404) { shopIds = {}; LS.set('shopIds', shopIds); }
       shopSt.err = e && (e.status === 401 || e.status === 403) ? 'scope' : 'net';
@@ -1425,9 +1423,8 @@
       if ((ch || stB !== JSON.stringify([shopSt, fwTxt()])) && (cfg.tab === 'boodschappen' || cfg.tab === 'start') && !document.querySelector('.overlay.show') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render();
     }
   }
-  /* ---- FamilyWall: loopt naast Bring! ----
-     Eigen Logic-variabelen: FAMILYWALL_REQ (aanmelden, lijst kiezen, loskoppelen) en FAMILYWALL (status). Flow "Dashboard – FamilyWall
-     naast Bring! synchroniseren" houdt de FamilyWall-lijst gelijk met Bring!; het dashboard zelf blijft via Bring! werken. */
+  /* ---- FamilyWall: aanmelden en lijst kiezen ----
+     Eigen Logic-variabelen: FAMILYWALL_REQ (aanmelden, lijst kiezen, loskoppelen) en FAMILYWALL (status). */
   let fwIds = null, fwSt = LS.get('fwSt', null), fwWait = 0, fwNote = '';   // fwNote: blijft in de statusregel staan tot er antwoord is
   const fwSay = t => { fwNote = t; if (t) toast(t, 6000); if (cfg.tab === 'boodschappen' && !document.querySelector('.overlay.show')) render(); };
   async function fwPull() {
@@ -1458,7 +1455,7 @@
     fwWait = n; fwSay('⏳ FamilyWall: ontvangen door je Homey, even geduld…');
     [6000, 12000, 25000, 45000].forEach(t => setTimeout(async () => { await fwPull(); if (t === 45000 && fwWait === n) { fwWait = 0; fwNote = '⚠️ FamilyWall: je Homey heeft nog niet geantwoord'; } if (cfg.tab === 'boodschappen' && !document.querySelector('.overlay.show') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(); }, t));
   }
-  const fwTxt = () => fwNote ? ' · ' + fwNote : !fwSt || (!fwSt.on && !fwSt.login) ? '' : fwSt.login || fwSt.err ? ' · ⚠️ FamilyWall: ' + (fwSt.login || fwSt.err) : fwSoon(fwSt) ? ' en FamilyWall · ⚠️ meld FamilyWall opnieuw aan vóór ' + fwDay(fwSt.until) : ' en FamilyWall';
+  const fwTxt = () => { const f = fwSt || {}, l = (f.lists || []).find(x => x.id === f.list); return fwNote ? ' · ' + fwNote : fwSoon(f) ? ' · ⚠️ meld opnieuw aan vóór ' + fwDay(f.until) : l && !/standaard/.test(l.name) ? ' (' + l.name + ')' : ''; };
   /* Aanmelden gebeurt op de pagina van FamilyWall zelf (OAuth met PKCE). Daarna komt de tablet hier terug met een code,
      die je Homey omruilt voor een toegangssleutel. Het wachtwoord komt nooit op het dashboard of op de Homey. */
   const fwUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
@@ -1486,14 +1483,19 @@
   const fwDay = t => new Date(t).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long' });
   const fwSoon = f => f && f.on && f.until && f.until - Date.now() < 7 * 864e5;
   async function openFwInfo() {
-    await fwPull(); const f = fwSt || {}, ls = f.lists || [], ok = f.on && !f.login;
-    form({ title: 'FamilyWall-boodschappenlijst',
-      sub: 'FamilyWall loopt naast Bring!: beide lijsten worden samengevoegd en daarna elke minuut gelijk gehouden. Je meldt je aan op de pagina van FamilyWall zelf, dus je wachtwoord komt niet op je Homey. FamilyWall vraagt dat elke 90 dagen opnieuw; je krijgt een week vooraf een melding.'
-        + (ok ? ` Nu gekoppeld, ${f.n || 0} artikelen gelijk.` : '') + (f.login || f.err ? ' Laatste melding: ' + (f.login || f.err) : '') + ` (dashboardversie ${APP_VER})`,
-      fields: ok ? [...(ls.length > 1 ? [{ k: 'list', label: 'Lijst in FamilyWall', type: 'select', value: f.list || '', options: ls.map(l => [l.id, l.name]) }] : []),
-        { k: 're', label: 'Aanmelding', type: 'select', value: '', options: [['', f.until ? 'Geldig tot ' + fwDay(f.until) : 'Aangemeld'], ['1', 'Nu opnieuw aanmelden']] }] : [],
+    await fwPull(); const f = fwSt || {}, ls = f.lists || [], ok = f.on && !f.login, on = S.shopLink !== false;
+    form({ title: '📱 Boodschappen op je telefoon',
+      sub: 'Je boodschappen staan in FamilyWall. Wat je hier intypt staat binnen een paar seconden in de FamilyWall-app, en wat je daar toevoegt of afvinkt staat binnen een minuut hier. Wat je tegen een Echo zegt ("Alexa, zet melk op mijn boodschappenlijst") komt er ook bij. Je meldt je aan op de pagina van FamilyWall zelf. Dat moet elke 90 dagen opnieuw; je krijgt een week vooraf een melding.'
+        + (f.login || f.err ? ' Laatste melding: ' + (f.login || f.err) : '') + ` (dashboardversie ${APP_VER})`,
+      fields: [{ k: 'on', label: 'Koppelen met', type: 'select', value: on ? 'fw' : 'off', options: [['fw', 'FamilyWall'], ['off', 'Niets: alleen op dit scherm']] },
+        ...(ok && ls.length > 1 ? [{ k: 'list', label: 'Lijst in FamilyWall', type: 'select', value: f.list || '', options: ls.map(l => [l.id, l.name]) }] : []),
+        ...(ok ? [{ k: 're', label: 'Aanmelding', type: 'select', value: '', options: [['', f.until ? 'Geldig tot ' + fwDay(f.until) : 'Aangemeld'], ['1', 'Nu opnieuw aanmelden']] }] : [])],
       ok: ok ? 'Opslaan' : f.on ? 'Opnieuw aanmelden' : 'Aanmelden bij FamilyWall', deleteLabel: 'Loskoppelen', onDelete: f.on ? () => fwSend({ o: 'off' }) : undefined,
-      onSave: v => { if (!ok || v.re) fwLogin(); else if (v.list && v.list !== f.list) fwSend({ o: 'list', v: v.list }); } });
+      onSave: v => {
+        if (v.on === 'off') { S.shopLink = false; S.shopQ = []; save(); render(); return; }
+        if (!on) { S.shopLink = true; S.shopLinked = false; S.shop.forEach(i => delete i.aid); save(); shopIds = {}; render(); shopPull(); }
+        if (!ok || v.re) fwLogin(); else if (v.list && v.list !== f.list) fwSend({ o: 'list', v: v.list });
+      } });
   }
   function shopBar() {
     if (!cfg.ip || !cfg.key) return '';
@@ -1504,41 +1506,9 @@
       : e === 'net' ? '⚠️ Homey niet bereikbaar, wijzigingen worden later doorgestuurd'
       : e === 'wait' ? '⏳ Even wachten op de eerste lijst van je Homey…'
       : e === 'homey' ? '⚠️ Homey meldde een fout: ' + (shopSt.msg || '')
-      : e === 'login' ? '⚠️ Bring!: ' + (shopSt.msg || 'aanmelden mislukt')
-      : `📱 Gekoppeld met ${shopSt.src === 'bring' ? 'Bring!' + fwTxt() : 'je Alexa-boodschappenlijst'}${shopSt.ts ? ' · bijgewerkt ' + new Date(shopSt.ts).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : ''}`;
-    return `<div class="shopbar"><span>${esc(txt)}${q ? ` · ${q} wijziging${q > 1 ? 'en' : ''} onderweg` : ''}</span>${shopSt.src === 'bring' ? '<button class="btn sm" data-act="fwInfo">FamilyWall</button>' : ''}<button class="btn sm" data-act="shopInfo">ℹ︎ Telefoon</button></div>`;
-  }
-  async function shopLogin(e, p) {
-    try {
-      if (!(await shopIdsGet())) { toast('Koppeling niet gevonden op je Homey'); return; }
-      const n = Math.max(Date.now(), (S.shopSeq || 0) + 1); S.shopSeq = n; save();
-      // het wachtwoord gaat alleen eenmalig naar Homey (die bewaart enkel de Bring!-tokens en wist het verzoek meteen)
-      if (!(await setVar(shopIds.req, JSON.stringify({ n, ops: [...(S.shopQ || []), { s: n, o: 'login', e, p }] })))) throw 0;
-      shopSentAt = Date.now(); shopSt = Object.assign(shopSt, { err: 'wait' }); render(); toast('Aanmelden bij Bring!…');
-      [5000, 10000, 18000, 30000].forEach(t => setTimeout(shopPull, t));
-    } catch { toast('Versturen naar Homey mislukt'); }
-  }
-  function openShopInfo() {
-    const echos = speakers.filter(x => x.echo), cur = S.shopLink === false ? 'off' : shopSt.src === 'bring' ? 'bring' : 'alexa';
-    form({ title: '📱 Boodschappen op je telefoon',
-      sub: 'Bring! is een snelle, gratis lijstjes-app (Android en iPhone) met widget en delen met je gezin. Installeer Bring!, maak een account en vul hieronder hetzelfde e-mailadres en wachtwoord in. Je Homey meldt zich één keer aan en bewaart alleen een sleutel, niet je wachtwoord. Daarna staat wat je hier intypt binnen een paar seconden in Bring!, en wat je in Bring! afvinkt of toevoegt staat binnen een minuut hier. Wat je tegen een Echo zegt ("Alexa, zet melk op mijn boodschappenlijst") gaat ook naar Bring!.' + (shopSt.msg ? ' Laatste melding: ' + shopSt.msg : ''),
-      fields: [{ k: 'on', label: 'Koppelen met', type: 'select', value: cur, options: [['bring', 'Bring! (aanbevolen, snel)'], ['alexa', 'Alexa-boodschappenlijst (Alexa-app)'], ['off', 'Niets: alleen op dit scherm']] },
-        { k: 'em', label: 'Bring! e-mailadres (alleen nodig om aan te melden)', type: 'email', value: '' },
-        { k: 'pw', label: 'Bring! wachtwoord', type: 'password', value: '' },
-        ...(echos.length ? [{ k: 'echo', label: 'Echo voor toevoegen aan de Alexa-lijst', type: 'select', value: S.shopEcho || '', options: [['', 'Standaard (Echo Dot woonkamer)'], ...echos.map(x => [x.id, x.name])] }] : [])],
-      onSave: v => {
-        if (v.echo !== undefined) S.shopEcho = v.echo || '';
-        const was = S.shopLink !== false;
-        if (v.on === 'off') { S.shopLink = false; S.shopQ = []; save(); render(); return; }
-        S.shopLink = true; if (!was) { S.shopLinked = false; S.shop.forEach(i => delete i.aid); }
-        save(); shopIds = {};
-        if (v.on === 'bring') {
-          if (v.em && v.pw) shopLogin(v.em, v.pw);
-          else if (shopSt.src !== 'bring') { toast('Vul je Bring! e-mailadres en wachtwoord in'); setTimeout(openShopInfo, 300); }
-          else { render(); shopPull(); }
-        } else { if (shopSt.src === 'bring') shopQ({ o: 'target', v: 'alexa' }); render(); shopPull(); toast('Gekoppeld met de Alexa-lijst'); }
-      }
-    });
+      : e === 'login' ? '⚠️ FamilyWall: ' + (fwNote || shopSt.msg || 'aanmelden mislukt')
+      : `📱 Gekoppeld met FamilyWall${fwTxt()}${shopSt.ts ? ' · bijgewerkt ' + new Date(shopSt.ts).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : ''}`;
+    return `<div class="shopbar"><span>${esc(txt)}${q ? ` · ${q} wijziging${q > 1 ? 'en' : ''} onderweg` : ''}</span><button class="btn sm" data-act="shopInfo">FamilyWall</button></div>`;
   }
 
   /* ---- agenda ---- */
@@ -2322,7 +2292,7 @@
     shopDel: d => { const i = find(S.shop, d.id); S.shop = S.shop.filter(x => x.id !== d.id);
       if (i && !i.done) { if (S.shopQ && !i.aid) S.shopQ = S.shopQ.filter(q => !(q.o === 'add' && nrm(q.t) === nrm(i.t))); shopQ({ o: 'del', id: i.aid, t: i.t }); }
       save(); render(); },
-    shopInfo: () => openShopInfo(), fwInfo: () => openFwInfo(),
+    shopInfo: () => openFwInfo(),
     shopClear: () => { S.shop = S.shop.filter(i => !i.done); save(); render(); },
 
     week: d => { weekOff = d.d === '0' ? 0 : weekOff + parseInt(d.d); render(); },
