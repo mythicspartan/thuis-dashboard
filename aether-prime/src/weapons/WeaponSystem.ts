@@ -95,6 +95,7 @@ export class WeaponSystem {
 
   select(id: WeaponId): void {
     if (!this.owned.has(id) || id === this.current) return;
+    this.game.audio.switchWeapon();
     this.axe.reset();
     this.slam = null;
     this.current = id;

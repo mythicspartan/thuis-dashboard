@@ -10,7 +10,7 @@ import { GamepadControls } from './core/gamepad';
 import { TouchControls } from './core/touch';
 import { PartBuilder } from './core/toon';
 import { pick, rand, randInt, segDistance } from './core/math';
-import { Arena, VENDOR_POS, type Crate } from './world/Arena';
+import { Arena, VENDOR_POS, type Breakable, type Crate } from './world/Arena';
 import { World } from './world/World';
 import { Player } from './entities/Player';
 import { Enemy } from './entities/Enemy';
@@ -25,6 +25,10 @@ import { Pickups } from './fx/Pickups';
 import { UI } from './ui/UI';
 import { Ambience } from './fx/Ambience';
 import { createGradePass } from './post/GradePass';
+import { GodRaysPass } from './post/GodRays';
+import { Scatter } from './world/Scatter';
+
+const SUN_DIR = new THREE.Vector3(0.42, 0.36, 0.83).normalize();
 
 export type State = 'start' | 'playing' | 'paused' | 'shop' | 'gameover' | 'victory';
 
@@ -48,7 +52,8 @@ export class Game {
   renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
-  private sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
+  private sun = new THREE.DirectionalLight(0xffd9a0, 2.3);
+  private scatter!: Scatter;
   input: Input;
   audio = new AudioSystem();
   world = new World();
@@ -92,7 +97,7 @@ export class Game {
 
     this.scene.fog = new THREE.Fog(0x2a1650, 55, 170);
     this.scene.add(new THREE.HemisphereLight(0xb9c4ff, 0x4a2a66, 1.35));
-    this.sun.position.set(22, 40, -16);
+    this.sun.position.copy(SUN_DIR).multiplyScalar(50);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(this.mobile ? 1024 : 2048);
     const c = this.sun.shadow.camera;
@@ -117,6 +122,8 @@ export class Game {
     this.input = new Input(this.renderer.domElement);
     this.arena = new Arena(this.scene, this.world);
     this.ambience = new Ambience(this.scene);
+    this.scatter = new Scatter(this.scene, this.world, !this.mobile);
+    this.composer.insertPass(new GodRaysPass(this.scene, this.camera, SUN_DIR, this.arena.sky), 2);
     this.fx = new Effects(this.scene, this.camera, root);
     this.pickups = new Pickups(this.scene, this.world);
     this.projectiles = new Projectiles(this);
@@ -284,7 +291,7 @@ export class Game {
     if (o.launch) e.launch(o.launch);
     if (!o.quiet) {
       e.flash = 0.8;
-      this.audio.hit();
+      this.audio.impact(e.kind, dmg >= 45);
       this.fx.burst(e.center(), 0xffe27a, 5, 6, 0.18, 0.25);
     }
     if (!o.quiet) {
@@ -306,6 +313,7 @@ export class Game {
     this.fx.explosion(c, boss ? 7 : e.radius * 2.6, boss ? 0xff2d9a : 0xff8a2a);
     this.fx.comic(c.clone().add(new THREE.Vector3(0, 1, 0)), boss ? 'KA-BOOOOM!' : pick(['BOOM!', 'KRAK!', 'POW!', 'ZAP!']));
     this.audio.explosion(boss || e.kind === 'shield');
+    this.audio.enemyDown(e.kind);
     this.fx.shake = Math.max(this.fx.shake, boss ? 1.5 : 0.2);
     this.pickups.scatter(c, e.stats.bolts + randInt(0, 8));
     if (Math.random() < (e.kind === 'shield' ? 0.6 : 0.18)) this.pickups.health(c);
@@ -334,9 +342,40 @@ export class Game {
   }
 
   smashCrates(center: THREE.Vector3, radius: number): void {
+    for (const o of this.arena.breakables) {
+      if (!o.alive) continue;
+      // Afstand tot de buitenkant van het object.
+      const dx = Math.max(0, Math.abs(center.x - o.center.x) - o.half.x);
+      const dy = Math.max(0, Math.abs(center.y - o.center.y) - o.half.y);
+      const dz = Math.max(0, Math.abs(center.z - o.center.z) - o.half.z);
+      if (Math.hypot(dx, dy, dz) < radius) this.hitStone(o, center);
+    }
     for (const c of this.arena.crates) {
       if (c.alive && center.distanceTo(c.pos.clone().setY(c.pos.y + 0.6)) < radius + 0.7) this.smashCrate(c);
     }
+  }
+
+  hitStone(o: Breakable, from: THREE.Vector3): void {
+    if (!o.alive || o.cooldown > 0) return;
+    const at = from.clone().lerp(o.center, 0.4);
+    const floor = o.center.y - o.half.y;
+    const colors = [0x8d86b8, 0x57507f, 0x9a93c6, 0xe8b84a];
+    if (!this.arena.damageBreakable(o)) {
+      this.fx.burst(at, 0xbdb6e0, 6, 4, 0.22, 0.4, 10);
+      this.fx.debris(at, floor, colors, 3, 0.18);
+      this.audio.stoneHit();
+      return;
+    }
+    const chunks = Math.round(14 + o.half.x * o.half.y * o.half.z * 3);
+    for (let i = 0; i < 4; i++) {
+      const p = o.center.clone().add(new THREE.Vector3(rand(-o.half.x, o.half.x), rand(-o.half.y, o.half.y), rand(-o.half.z, o.half.z)));
+      this.fx.debris(p, floor, colors, Math.ceil(chunks / 4), 0.55);
+      this.fx.burst(p, 0x9d95c4, 14, 5, 0.6, 0.9, 2);
+    }
+    this.fx.comic(o.center.clone(), 'KRAAAK!');
+    this.fx.shake = Math.max(this.fx.shake, 0.55);
+    this.audio.crumble();
+    this.pickups.scatter(o.center.clone(), randInt(8, 18));
   }
 
   smashCrate(c: Crate): void {
@@ -346,7 +385,7 @@ export class Game {
     this.fx.burst(at, 0xc98a45, 10, 6, 0.3, 0.5, 14);
     this.fx.debris(at, c.pos.y, [0xb9793a, 0x6d431f, 0xffcb45], 11);
     this.fx.comic(at, 'KRAK!');
-    this.audio.hit();
+    this.audio.woodBreak();
     this.pickups.scatter(at, randInt(12, 26));
     if (Math.random() < 0.12) this.pickups.health(at);
   }
@@ -480,12 +519,12 @@ export class Game {
       this.player.idle(dt);
     }
     this.ambience.update(this.time, this.player.pos);
+    this.scatter.update(this.time);
     const playingNow = this.state === 'playing';
     this.grade.uniforms.time.value = this.time;
     this.grade.uniforms.hurt.value = playingNow ? this.hurtFx : 0;
     this.grade.uniforms.danger.value = playingNow && this.player.hp < this.player.maxHp * 0.3 ? 1 : 0;
-    this.sun.position.set(this.player.pos.x + 22, 40, this.player.pos.z - 16);
-    this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
+    this.sun.position.copy(SUN_DIR).multiplyScalar(50).add(this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z));
     this.ui.update();
     this.touch.update();
     this.input.endFrame();

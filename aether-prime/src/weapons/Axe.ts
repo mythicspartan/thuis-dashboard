@@ -185,6 +185,7 @@ export class Axe {
       const step = this.vel.clone().multiplyScalar(dt);
       const len = step.length();
       const hit = world.raycast(from, step.clone().divideScalar(len), len + 0.3);
+      if (hit) this.game.smashCrates(hit.point, 0.15);
       const to = hit ? hit.point.clone() : from.clone().add(step);
       axe.position.copy(to);
       axe.rotation.set(axe.rotation.x + dt * 26, Math.atan2(this.vel.x, this.vel.z), 0);

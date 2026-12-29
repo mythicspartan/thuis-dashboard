@@ -89,6 +89,7 @@ export class Projectiles {
 
         if (!ended) {
           if (hit) {
+            if (p.friendly) this.game.smashCrates(hit.point, 0.15);
             if (p.bounces && p.bounces > 0) {
               p.bounces--;
               p.vel.reflect(hit.normal);

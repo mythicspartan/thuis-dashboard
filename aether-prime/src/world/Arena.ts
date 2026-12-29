@@ -1,9 +1,23 @@
 // De visuele en fysieke opbouw van de tempel-arena Aether-Prime.
 import * as THREE from 'three';
-import { PartBuilder, disposeModel, makeToonMaterial } from '../core/toon';
+import { PartBuilder, disposeModel, makeToonMaterial, stoneToon } from '../core/toon';
 import { floorTexture, tileTexture } from './textures';
 import { rand } from '../core/math';
-import { ARENA_RADIUS, World, type Box } from './World';
+import { ARENA_RADIUS, World, type Box, type Cyl } from './World';
+
+export interface Breakable {
+  center: THREE.Vector3;
+  /** Halve afmetingen voor trefferdetectie. */
+  half: THREE.Vector3;
+  collider: Box | Cyl;
+  mesh: THREE.Group;
+  stump: THREE.Group;
+  maxHp: number;
+  hp: number;
+  cooldown: number;
+  shake: number;
+  alive: boolean;
+}
 
 export interface JumpPad {
   pos: THREE.Vector3;
@@ -32,16 +46,21 @@ export class Arena {
   private skyTime = { value: 0 };
   jumpPads: JumpPad[] = [];
   crates: Crate[] = [];
+  breakables: Breakable[] = [];
   private crystals: { mesh: THREE.Group; baseY: number; phase: number }[] = [];
   private smithArm!: THREE.Group;
   private smithHead!: THREE.Group;
   private vendorMarker!: THREE.Group;
   private skyStuff = new THREE.Group();
+  /** Alles wat achter de zon hoort en dus geen stralen blokkeert. */
+  sky: THREE.Object3D[] = [];
 
   constructor(private scene: THREE.Scene, private world: World) {
-    this.tiles.map = tileTexture();
+    this.tiles.map = this.tiles.bumpMap = tileTexture();
+    this.tiles.bumpScale = 2;
     this.buildSky();
     this.buildStatic();
+    this.buildBreakables();
     this.buildPads();
     this.buildCrystals();
     this.buildVendor();
@@ -78,6 +97,7 @@ export class Arena {
       }),
     );
     this.scene.add(sky);
+    this.sky.push(sky, this.skyStuff);
 
     const stars = new Float32Array(900 * 3);
     for (let i = 0; i < 900; i++) {
@@ -172,7 +192,8 @@ export class Arena {
     }
     this.scene.add(floor.build({ castShadow: false, thickness: 0.06 }));
     const stoneFloor = makeToonMaterial(0xffffff, false);
-    stoneFloor.map = floorTexture();
+    stoneFloor.map = stoneFloor.bumpMap = floorTexture();
+    stoneFloor.bumpScale = 2.5;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(ARENA_RADIUS + 0.2, 96).rotateX(-Math.PI / 2), stoneFloor);
     disc.position.y = 0.006;
     disc.receiveShadow = true;
@@ -231,16 +252,72 @@ export class Arena {
     }
 
     // Grote pilaren en lage muurtjes om achter te schuilen.
-    for (const [x, z] of [[-13, -13], [13, -13], [-13, 13], [13, 13]]) this.pillar(b, x, z, 1.3, 6.5);
-    for (const [x, z] of [[-38, -12], [38, -12], [-38, 12], [38, 12]]) this.pillar(b, x, z, 1.1, 5);
-    this.block(b, 0, 0, -22, 7, 1.6, 1.2, STONE);
-    this.block(b, -15, 0, -30, 1.2, 1.6, 6, STONE);
-    this.block(b, -13, 0, 3, 1.2, 1.5, 4, STONE);
-    this.block(b, 13, 0, -3, 1.2, 1.5, 4, STONE);
-    this.block(b, -9, 0, 18, 5, 1.5, 1.2, STONE);
-    this.block(b, 9, 0, 18, 5, 1.5, 1.2, STONE);
+    this.scene.add(b.build({ thickness: 0.045, material: stoneToon }));
+  }
 
-    this.scene.add(b.build({ thickness: 0.045 }));
+  private addBreakable(center: THREE.Vector3, half: THREE.Vector3, collider: Box | Cyl, b: PartBuilder, rubble: PartBuilder, hp: number): void {
+    const mesh = b.build({ thickness: 0.045, material: stoneToon });
+    const stump = rubble.build({ thickness: 0.035, material: stoneToon });
+    stump.visible = false;
+    this.scene.add(mesh, stump);
+    this.breakables.push({ center, half, collider, mesh, stump, maxHp: hp, hp, cooldown: 0, shake: 0, alive: true });
+  }
+
+  private rubble(x: number, z: number, hw: number, hd: number): PartBuilder {
+    const b = new PartBuilder();
+    for (let i = 0; i < 9; i++) {
+      const s = rand(0.18, 0.45);
+      b.add(new THREE.DodecahedronGeometry(s), i % 3 ? STONE : STONE_DARK, { pos: [x + rand(-hw, hw), s * 0.5, z + rand(-hd, hd)], rot: [rand(0, 3), rand(0, 3), 0] });
+    }
+    return b;
+  }
+
+  private buildBreakables(): void {
+    const pillars: [number, number, number, number][] = [
+      [-13, -13, 1.3, 6.5], [13, -13, 1.3, 6.5], [-13, 13, 1.3, 6.5], [13, 13, 1.3, 6.5],
+      [-38, -12, 1.1, 5], [38, -12, 1.1, 5], [-38, 12, 1.1, 5], [38, 12, 1.1, 5],
+    ];
+    for (const [x, z, r, h] of pillars) {
+      const b = new PartBuilder();
+      this.pillar(b, x, z, r, h);
+      this.addBreakable(new THREE.Vector3(x, h / 2, z), new THREE.Vector3(r, h / 2, r), this.world.cyls[this.world.cyls.length - 1], b, this.rubble(x, z, r, r), 7);
+    }
+    const walls: [number, number, number, number, number][] = [
+      [0, -22, 7, 1.6, 1.2], [-15, -30, 1.2, 1.6, 6], [-13, 3, 1.2, 1.5, 4], [13, -3, 1.2, 1.5, 4], [-9, 18, 5, 1.5, 1.2], [9, 18, 5, 1.5, 1.2],
+    ];
+    for (const [x, z, w, h, d] of walls) {
+      this.world.addBox(x, 0, z, w, h, d);
+      const b = new PartBuilder();
+      // Gemetseld uit losse blokken.
+      const along = w > d ? w : d;
+      const n = Math.round(along / 1.2);
+      for (let row = 0; row < 2; row++) {
+        for (let i = 0; i < n; i++) {
+          const offset = -along / 2 + (i + 0.5) * (along / n);
+          const size: [number, number, number] = w > d ? [along / n - 0.04, h / 2 - 0.05, d] : [w, h / 2 - 0.05, along / n - 0.04];
+          b.box(size[0], size[1], size[2], (i + row) % 2 ? STONE : 0x9a93c6, { pos: [x + (w > d ? offset : 0), h / 4 + row * (h / 2), z + (w > d ? 0 : offset)] });
+        }
+      }
+      b.box(w + 0.16, 0.18, d + 0.16, TRIM, { pos: [x, h - 0.06, z] });
+      this.addBreakable(new THREE.Vector3(x, h / 2, z), new THREE.Vector3(w / 2, h / 2, d / 2), this.world.boxes[this.world.boxes.length - 1], b, this.rubble(x, z, w / 2, d / 2), 4);
+    }
+  }
+
+  /** Raakt een breekbaar object; geeft true als het hierdoor instort. */
+  damageBreakable(o: Breakable): boolean {
+    if (!o.alive || o.cooldown > 0) return false;
+    o.cooldown = 0.28;
+    o.shake = 0.25;
+    if (--o.hp > 0) return false;
+    o.alive = o.collider.active = o.mesh.visible = false;
+    o.stump.visible = true;
+    return true;
+  }
+
+  private restore(o: Breakable): void {
+    o.alive = o.collider.active = o.mesh.visible = true;
+    o.stump.visible = false;
+    o.hp = o.maxHp;
   }
 
   private addPad(x: number, y: number, z: number, target: THREE.Vector3, apex: number): void {
@@ -408,6 +485,9 @@ export class Arena {
   }
 
   respawnCrates(avoid: THREE.Vector3): void {
+    for (const o of this.breakables) {
+      if (Math.hypot(o.center.x - avoid.x, o.center.z - avoid.z) > Math.max(o.half.x, o.half.z) + 2) this.restore(o);
+    }
     for (const c of this.crates) {
       if (c.alive || c.pos.distanceTo(avoid) < 3) continue;
       c.alive = true;
@@ -418,6 +498,13 @@ export class Arena {
 
   update(dt: number, time: number): void {
     this.skyTime.value = time;
+    for (const o of this.breakables) {
+      o.cooldown -= dt;
+      if (o.shake <= 0) continue;
+      o.shake -= dt;
+      const k = Math.max(0, o.shake) * 0.3;
+      o.mesh.position.set(Math.sin(time * 90) * k, 0, Math.cos(time * 70) * k);
+    }
     for (const c of this.crystals) {
       c.mesh.rotation.y += dt * 0.8;
       c.mesh.position.y = c.baseY + Math.sin(time * 1.5 + c.phase) * 0.35;

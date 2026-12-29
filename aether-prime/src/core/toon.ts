@@ -8,9 +8,77 @@ gradient.minFilter = THREE.NearestFilter;
 gradient.magFilter = THREE.NearestFilter;
 gradient.needsUpdate = true;
 
-export function makeToonMaterial(color: THREE.ColorRepresentation = 0xffffff, vertexColors = true): THREE.MeshToonMaterial {
+export type Surface = 'none' | 'metal' | 'stone';
+
+/** Grijswaarden rond 0.5: slijtage voor metaal, vlekken en scheurtjes voor steen. */
+function detailTexture(kind: 'metal' | 'stone'): THREE.CanvasTexture {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, size, size);
+  const dot = (light: number, alpha: number, rx: number, ry: number) => {
+    g.fillStyle = `rgba(${light},${light},${light},${alpha})`;
+    g.beginPath();
+    g.ellipse(Math.random() * size, Math.random() * size, rx, ry, Math.random() * 3, 0, Math.PI * 2);
+    g.fill();
+  };
+  const line = (light: number, alpha: number, width: number, length: number, bend: number) => {
+    g.strokeStyle = `rgba(${light},${light},${light},${alpha})`;
+    g.lineWidth = width;
+    let x = Math.random() * size;
+    let y = Math.random() * size;
+    let a = Math.random() * 6.3;
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let i = 0; i < 4; i++) {
+      a += (Math.random() - 0.5) * bend;
+      g.lineTo((x += Math.cos(a) * length), (y += Math.sin(a) * length));
+    }
+    g.stroke();
+  };
+  const metal = kind === 'metal';
+  for (let i = 0; i < 2600; i++) dot(Math.random() < 0.5 ? 30 : 225, 0.09, 1 + Math.random() * 4, 1 + Math.random() * 3);
+  for (let i = 0; i < (metal ? 90 : 14); i++) dot(Math.random() < 0.6 ? 35 : 205, 0.13, 8 + Math.random() * 30, 6 + Math.random() * 22);
+  if (metal) {
+    for (let i = 0; i < 150; i++) line(245, 0.4, 1, 4 + Math.random() * 9, 0.2);
+    for (let i = 0; i < 80; i++) dot(250, 0.55, 2 + Math.random() * 4, 1 + Math.random() * 3); // afgebladderde verf
+  } else {
+    for (let i = 0; i < 45; i++) line(25, 0.55, 1.5, 8 + Math.random() * 18, 1.6);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+const details = new Map<string, THREE.CanvasTexture>();
+
+export function makeToonMaterial(color: THREE.ColorRepresentation = 0xffffff, vertexColors = true, surface: Surface = 'none'): THREE.MeshToonMaterial {
   const mat = new THREE.MeshToonMaterial({ color, vertexColors, gradientMap: gradient });
+  mat.customProgramCacheKey = () => `toon-${surface}`;
   mat.onBeforeCompile = (shader) => {
+    if (surface !== 'none') {
+      let map = details.get(surface);
+      if (!map) details.set(surface, (map = detailTexture(surface)));
+      shader.uniforms.detailMap = { value: map };
+      shader.uniforms.detailScale = { value: surface === 'metal' ? 0.85 : 0.28 };
+      // Ruimte van het onderdeel zelf, zodat het patroon niet over bewegende ledematen glijdt.
+      shader.vertexShader = 'varying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvDetailPos = position;\nvDetailNormal = normal;',
+      );
+      shader.fragmentShader = 'uniform sampler2D detailMap;\nuniform float detailScale;\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 blend = pow(abs(normalize(vDetailNormal)), vec3(4.0));
+        blend /= blend.x + blend.y + blend.z;
+        vec3 p = vDetailPos * detailScale;
+        float wear = texture2D(detailMap, p.zy).r * blend.x + texture2D(detailMap, p.xz).r * blend.y + texture2D(detailMap, p.xy).r * blend.z;
+        diffuseColor.rgb *= 1.0 + (wear - 0.5) * ${surface === 'metal' ? '0.95' : '1.25'};`,
+      );
+    }
     // Randlicht op opstaande vlakken: personages en pilaren komen los van de achtergrond.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
@@ -24,6 +92,8 @@ export function makeToonMaterial(color: THREE.ColorRepresentation = 0xffffff, ve
 }
 
 export const sharedToon = makeToonMaterial();
+export const stoneToon = makeToonMaterial(0xffffff, true, 'stone');
+export const metalToon = makeToonMaterial(0xffffff, true, 'metal');
 export const sharedGlow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 const outlineCache = new Map<number, THREE.ShaderMaterial>();
@@ -139,14 +209,14 @@ export class PartBuilder {
 
   box(w: number, h: number, d: number, color: THREE.ColorRepresentation, o: PartOpts = {}): this {
     const radius = Math.min(w, h, d) * 0.22;
-    return this.add(new RoundedBoxGeometry(w, h, d, 2, radius), color, o);
+    return this.add(new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) < 0.15 ? 1 : Math.max(w, h, d) < 2 ? 3 : 2, radius), color, o);
   }
 
   ball(r: number, color: THREE.ColorRepresentation, o: PartOpts = {}): this {
-    return this.add(new THREE.SphereGeometry(r, 14, 10), color, o);
+    return this.add(new THREE.SphereGeometry(r, r < 0.08 ? 8 : r < 0.2 ? 14 : 22, r < 0.08 ? 6 : r < 0.2 ? 10 : 15), color, o);
   }
 
-  cyl(rt: number, rb: number, h: number, color: THREE.ColorRepresentation, o: PartOpts = {}, seg = 12): this {
+  cyl(rt: number, rb: number, h: number, color: THREE.ColorRepresentation, o: PartOpts = {}, seg = Math.max(rt, rb) < 0.2 ? 10 : 18): this {
     return this.add(new THREE.CylinderGeometry(rt, rb, h, seg), color, o);
   }
 
@@ -155,7 +225,7 @@ export class PartBuilder {
   }
 
   torus(r: number, tube: number, color: THREE.ColorRepresentation, o: PartOpts = {}, seg = 24): this {
-    return this.add(new THREE.TorusGeometry(r, tube, 8, seg), color, o);
+    return this.add(new THREE.TorusGeometry(r, tube, r < 0.5 ? 8 : 10, r < 0.5 ? seg : Math.round(seg * 1.5)), color, o);
   }
 
   octa(r: number, color: THREE.ColorRepresentation, o: PartOpts = {}): this {

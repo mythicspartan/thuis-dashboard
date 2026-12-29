@@ -1,6 +1,23 @@
 // Gestileerde 3D-personages, opgebouwd uit primitieven met losse scharnierpunten.
 import * as THREE from 'three';
-import { PartBuilder, makeToonMaterial } from '../core/toon';
+import { PartBuilder, makeToonMaterial, metalToon } from '../core/toon';
+
+const STEEL = 0x8b92ad;
+const DARK = 0x1c1a2c;
+
+/** Rij klinknagels tussen twee punten. */
+function rivets(b: PartBuilder, from: [number, number, number], to: [number, number, number], count: number, size = 0.028, color = STEEL): void {
+  for (let i = 0; i < count; i++) {
+    const k = count === 1 ? 0.5 : i / (count - 1);
+    b.ball(size, color, { pos: [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k], outline: false });
+  }
+}
+
+/** Uitlaatpijp met donkere monding. */
+function exhaust(b: PartBuilder, x: number, y: number, z: number, r: number, tilt = -0.5): void {
+  b.cyl(r, r * 1.15, r * 4, STEEL, { pos: [x, y, z], rot: [tilt, 0, 0] });
+  b.torus(r, r * 0.28, DARK, { pos: [x, y + Math.cos(tilt) * r * 2, z + Math.sin(tilt) * r * 2], rot: [Math.PI / 2 + tilt, 0, 0] });
+}
 
 function pivot(parent: THREE.Object3D, x: number, y: number, z: number): THREE.Group {
   const g = new THREE.Group();
@@ -58,7 +75,15 @@ export function buildKael(): KaelRig {
     t.cyl(0.1, 0.14, 0.14, 0x2b2b3a, { pos: [s * 0.24, 0.08, -0.47] });
     t.ball(0.13, GOLD, { pos: [s * 0.24, 0.76, -0.47] });
   }
-  torso.add(t.build());
+  for (const s of [-1, 1]) {
+    t.box(0.2, 0.3, 0.08, ARMOR_LIGHT, { pos: [s * 0.33, 0.48, 0.29], rot: [0, s * 0.12, 0] });
+    t.box(0.07, 0.62, 0.05, LEATHER, { pos: [s * 0.27, 0.52, 0.31], rot: [0, 0, s * 0.12] });
+    exhaust(t, s * 0.1, 0.84, -0.44, 0.045);
+    rivets(t, [s * 0.41, 0.33, 0.29], [s * 0.41, 0.66, 0.29], 4);
+  }
+  for (let i = 0; i < 3; i++) t.box(0.34, 0.035, 0.03, DARK, { pos: [0, 0.34 + i * 0.07, -0.54] });
+  rivets(t, [-0.4, 0.72, 0.31], [0.4, 0.72, 0.31], 9, 0.022, 0xfff0b0);
+  torso.add(t.build({ material: metalToon }));
   const nozzles = [-1, 1].map((s) => pivot(torso, s * 0.24, -0.02, -0.47));
 
   const head = pivot(torso, 0, 0.92, 0.02);
@@ -90,14 +115,22 @@ export function buildKael(): KaelRig {
     a.torus(0.2, 0.045, GOLD, { pos: [0, -0.06, 0], rot: [Math.PI / 2, 0, 0] });
     a.cone(0.09, 0.22, GOLD, { pos: [s * 0.14, 0.22, 0], rot: [0, 0, -s * 0.5] });
     a.box(0.22, 0.38, 0.24, SKIN, { pos: [0, -0.24, 0] });
-    shoulder.add(a.build());
+    for (let i = 0; i < 6; i++) {
+      const k = (i / 6) * Math.PI * 2;
+      a.ball(0.028, STEEL, { pos: [Math.cos(k) * 0.23, -0.02, Math.sin(k) * 0.22], outline: false });
+    }
+    a.box(0.26, 0.07, 0.28, LEATHER, { pos: [0, -0.3, 0] });
+    shoulder.add(a.build({ material: metalToon }));
     const elbow = pivot(shoulder, 0, -0.44, 0);
     const f = new PartBuilder();
     f.box(0.26, 0.34, 0.28, ARMOR, { pos: [0, -0.14, 0] });
     f.box(0.28, 0.07, 0.3, GOLD, { pos: [0, -0.29, 0] });
     f.box(0.06, 0.14, 0.02, RUNE, { pos: [0, -0.13, 0.15], glow: 2 });
     f.box(0.2, 0.2, 0.22, LEATHER, { pos: [0, -0.42, 0] });
-    elbow.add(f.build());
+    f.box(0.08, 0.2, 0.22, ARMOR_LIGHT, { pos: [s * 0.14, -0.13, 0] });
+    rivets(f, [s * 0.185, -0.05, -0.08], [s * 0.185, -0.21, -0.08], 3, 0.022);
+    for (let i = 0; i < 3; i++) f.box(0.05, 0.08, 0.05, STEEL, { pos: [(i - 1) * 0.065, -0.52, 0.09] });
+    elbow.add(f.build({ material: metalToon }));
     return { shoulder, elbow };
   };
   // Kael kijkt langs +z: zijn rechterkant is -x.
@@ -116,7 +149,10 @@ export function buildKael(): KaelRig {
     l.ball(0.13, GOLD, { pos: [0, 0, 0.13] });
     l.box(0.34, 0.2, 0.48, 0x23305f, { pos: [0, -0.34, 0.07] });
     l.box(0.36, 0.06, 0.5, GOLD, { pos: [0, -0.41, 0.07] });
-    knee.add(l.build());
+    l.box(0.18, 0.24, 0.06, ARMOR_LIGHT, { pos: [0, -0.2, 0.17] });
+    l.cyl(0.05, 0.05, 0.3, STEEL, { pos: [s * 0.16, -0.18, -0.08] });
+    rivets(l, [-0.13, -0.34, 0.32], [0.13, -0.34, 0.32], 4, 0.022);
+    knee.add(l.build({ material: metalToon }));
     return { hip, knee };
   };
   const lr = leg(-1);
@@ -176,7 +212,7 @@ export interface EnemyModel {
 }
 
 export function buildEnemy(kind: EnemyKind): EnemyModel {
-  const material = makeToonMaterial();
+  const material = makeToonMaterial(0xffffff, true, 'metal');
   const root = new THREE.Group();
   const body = pivot(root, 0, 0, 0);
   const opts = { material };
@@ -193,6 +229,13 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
     b.box(0.42, 0.09, 0.08, 0xffe14d, { pos: [0, 1.68, 0.31], glow: 2.4 });
     for (const s of [-1, 1]) b.cone(0.1, 0.5, 0xffd9c2, { pos: [s * 0.22, 1.94, -0.04], rot: [-0.4, 0, -s * 0.5] });
     b.octa(0.13, 0xff5a3a, { pos: [0, 1.18, 0.27], glow: 2 });
+    for (const s of [-1, 1]) {
+      b.box(0.26, 0.3, 0.1, 0xff7a5c, { pos: [s * 0.2, 1.26, 0.25], rot: [0, s * 0.18, s * 0.08] });
+      exhaust(b, s * 0.2, 1.5, -0.3, 0.07);
+      rivets(b, [s * 0.31, 0.93, 0.25], [s * 0.31, 1.38, 0.25], 4);
+    }
+    for (let i = 0; i < 4; i++) b.cone(0.06, 0.2, 0xffd9c2, { pos: [0, 1.0 + i * 0.16, -0.3], rot: [-Math.PI / 2, 0, 0] });
+    for (let i = 0; i < 3; i++) b.box(0.3, 0.05, 0.34, STEEL, { pos: [0, 0.64 + i * 0.09, 0] });
     body.add(b.build(opts));
     const arm = (s: number) => {
       const p = pivot(body, s * 0.52, 1.38, 0);
@@ -222,6 +265,14 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
     b.box(0.4, 0.1, 0.06, 0xff5a3a, { pos: [0, 2.38, 0.42], glow: 2.5 });
     for (const s of [-1, 1]) b.cyl(0.14, 0.14, 0.6, 0xf0b63a, { pos: [s * 0.45, 2.2, -0.4] });
     b.ball(0.2, 0x57ffd0, { pos: [0, 1.6, -0.55], glow: 1.8 }); // zwakke plek achterop
+    for (const s of [-1, 1]) {
+      b.box(0.55, 0.45, 0.14, 0x57c4a4, { pos: [s * 0.36, 1.82, 0.52], rot: [0, s * 0.1, 0] });
+      b.box(0.55, 0.4, 0.14, 0x2d6b5a, { pos: [s * 0.36, 1.33, 0.52], rot: [0, s * 0.1, 0] });
+      exhaust(b, s * 0.28, 2.3, -0.55, 0.11);
+      rivets(b, [s * 0.68, 1.15, 0.53], [s * 0.68, 2.05, 0.53], 6, 0.04);
+      rivets(b, [s * 0.12, 2.06, 0.6], [s * 0.6, 2.06, 0.6], 4, 0.035, 0xf0b63a);
+    }
+    for (let i = 0; i < 4; i++) b.box(0.62, 0.05, 0.06, DARK, { pos: [0, 0.82 + i * 0.09, 0.42] });
     body.add(b.build(opts));
     armR = pivot(body, -1.0, 1.95, 0);
     const a = new PartBuilder();
@@ -243,6 +294,8 @@ export function buildEnemy(kind: EnemyKind): EnemyModel {
       const l = new PartBuilder();
       l.box(0.45, 0.6, 0.5, 0x23403c, { pos: [0, -0.3, 0] });
       l.box(0.6, 0.3, 0.75, 0x3f8f78, { pos: [0, -0.7, 0.08] });
+      for (let i = 0; i < 6; i++) l.box(0.66, 0.07, 0.08, DARK, { pos: [0, -0.83, -0.24 + i * 0.13] });
+      l.cyl(0.08, 0.08, 0.55, STEEL, { pos: [side * 0.24, -0.34, -0.14] });
       p.add(l.build(opts));
       return p;
     };

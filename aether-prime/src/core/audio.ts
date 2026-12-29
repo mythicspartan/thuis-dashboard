@@ -96,6 +96,53 @@ export class AudioSystem {
   jump(): void {
     this.tone(220, 0.16, 'square', 0.07, 440);
   }
+  land(power: number): void {
+    const v = Math.min(1, power);
+    this.noise(0.14, 0.12 + v * 0.3, 'lowpass', 500, 90);
+    this.tone(95, 0.12, 'sine', 0.1 + v * 0.3, 40);
+  }
+  stoneHit(): void {
+    if (this.throttled('stone', 70)) return;
+    this.noise(0.12, 0.4, 'bandpass', 900, 300);
+    this.tone(180, 0.09, 'triangle', 0.16, 90);
+  }
+  crumble(): void {
+    this.noise(1.2, 0.7, 'lowpass', 900, 60);
+    this.tone(60, 0.9, 'sine', 0.45, 24);
+    for (let i = 0; i < 7; i++) this.noise(0.09, 0.3, 'bandpass', 500 + Math.random() * 900, undefined, 0.12 + i * 0.11 * Math.random() + i * 0.04);
+  }
+  woodBreak(): void {
+    if (this.throttled('wood', 60)) return;
+    for (let i = 0; i < 4; i++) this.noise(0.06, 0.35, 'bandpass', 1400 - i * 200, 600, i * 0.03);
+    this.tone(260, 0.12, 'square', 0.08, 110);
+  }
+  /** Treffer op een vijand, verschillend per soort pantser. */
+  impact(kind: string, heavy: boolean): void {
+    if (this.throttled('impact', 55)) return;
+    const base = { shield: 130, drone: 640, boss: 85, berserker: 250 }[kind] ?? 200;
+    this.tone(base, heavy ? 0.22 : 0.1, kind === 'drone' ? 'triangle' : 'square', heavy ? 0.2 : 0.11, base * 0.45);
+    this.noise(heavy ? 0.16 : 0.07, heavy ? 0.45 : 0.25, 'lowpass', kind === 'drone' ? 4200 : 1800, 200);
+    if (kind === 'shield' || kind === 'boss') this.tone(base * 7.3, 0.16, 'triangle', 0.05, base * 6);
+  }
+  enemyDown(kind: string): void {
+    if (kind === 'drone') {
+      this.tone(900, 0.5, 'sawtooth', 0.09, 60);
+    } else if (kind === 'shield') {
+      this.tone(330, 0.6, 'square', 0.12, 45);
+      this.tone(760, 0.4, 'triangle', 0.08, 200, 0.08);
+    } else {
+      this.tone(520, 0.3, 'sawtooth', 0.1, 70);
+    }
+  }
+  portal(): void {
+    if (this.throttled('portal', 160)) return;
+    this.tone(140, 0.7, 'sine', 0.14, 720);
+    this.noise(0.6, 0.1, 'bandpass', 600, 3200);
+  }
+  switchWeapon(): void {
+    this.noise(0.05, 0.25, 'highpass', 2200);
+    this.tone(660, 0.07, 'square', 0.06, 990, 0.04);
+  }
   jetpack(): void {
     this.noise(0.45, 0.35, 'bandpass', 500, 2400);
     this.tone(90, 0.4, 'sawtooth', 0.12, 260);

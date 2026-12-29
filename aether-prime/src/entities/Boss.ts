@@ -93,6 +93,7 @@ export class Boss extends Enemy {
     this.waves.push({ origin: this.pos.clone(), radius: 1, hit: false });
     if (this.enraged) this.waves.push({ origin: this.pos.clone(), radius: -7, hit: false });
     this.game.audio.slam();
+    this.game.smashCrates(this.pos.clone().setY(this.pos.y + 1), 5);
     this.game.fx.shake = 1;
     this.game.fx.comic(this.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 'BOOM!');
   }

@@ -44,3 +44,10 @@ Zie `ARCHITECTUUR.md` voor de opbouw.
 | Pauze | Start | II |
 
 Een controller wordt herkend zodra je een knop indrukt. De bediening is getest met nagebootste invoer, niet op een echte controller of telefoon.
+
+## Wereld en effecten
+
+- `world/Scatter.ts`: woud, begroeiing en kiezels via instancing.
+- `post/GodRays.ts`: lichtstralen vanuit de lage zon (uit op telefoons). Dit is een beeldeffect, geen ray tracing.
+- Acht pilaren en zes muurtjes kunnen kapot en komen terug na een golf.
+- Krassen en scheurtjes worden in code getekend; er zijn geen losse afbeeldingen of 3D-bestanden.

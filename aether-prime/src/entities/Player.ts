@@ -243,7 +243,10 @@ export class Player implements Body {
     this.vel.z -= push.z;
     this.lungeSpeed = damp(this.lungeSpeed, 0, 11, dt);
     if (this.onGround) {
-      if (!wasGround) this.squash.v -= clamp(-fallSpeed * 0.2, 0.8, 4.5);
+      if (!wasGround) {
+        this.squash.v -= clamp(-fallSpeed * 0.2, 0.8, 4.5);
+        if (fallSpeed < -5) this.game.audio.land(-fallSpeed / 22);
+      }
       this.jumps = 0;
       this.launched = false;
       if (!wasGround && fallSpeed < -12) {

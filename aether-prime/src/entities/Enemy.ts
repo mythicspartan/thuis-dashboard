@@ -71,6 +71,7 @@ export class Enemy implements Body {
     this.lastPos.copy(spawn);
     game.scene.add(this.model.root);
     this.model.root.position.copy(spawn);
+    game.audio.portal();
     game.fx.portal(spawn, this.radius * 1.6, this.height + 1.5, 0xff3d9a);
     game.fx.ring(spawn.clone().add(new THREE.Vector3(0, 0.1, 0)), this.radius * 4, 0xff3d9a, 0.7);
     game.fx.burst(this.center(), 0xff3d9a, 30, 7, 0.3);

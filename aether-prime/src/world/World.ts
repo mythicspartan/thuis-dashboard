@@ -12,6 +12,7 @@ export interface Cyl {
   r: number;
   y0: number;
   y1: number;
+  active: boolean;
 }
 export interface Body {
   pos: THREE.Vector3; // voeten
@@ -43,8 +44,10 @@ export class World {
     return box;
   }
 
-  addCyl(x: number, z: number, r: number, y0: number, y1: number): void {
-    this.cyls.push({ x, z, r, y0, y1 });
+  addCyl(x: number, z: number, r: number, y0: number, y1: number): Cyl {
+    const cyl = { x, z, r, y0, y1, active: true };
+    this.cyls.push(cyl);
+    return cyl;
   }
 
   /** Hoogste vlak onder de voetafdruk dat niet boven maxY ligt. */
@@ -57,7 +60,7 @@ export class World {
       if (dx * dx + dz * dz < radius * radius) ground = b.max.y;
     }
     for (const c of this.cyls) {
-      if (c.y1 > maxY || c.y1 <= ground) continue;
+      if (!c.active || c.y1 > maxY || c.y1 <= ground) continue;
       if (Math.hypot(x - c.x, z - c.z) < c.r + radius * 0.5) ground = c.y1;
     }
     return ground;
@@ -90,7 +93,7 @@ export class World {
       }
     }
     for (const c of this.cyls) {
-      if (c.y1 <= pos.y + step || c.y0 >= pos.y + body.height) continue;
+      if (!c.active || c.y1 <= pos.y + step || c.y0 >= pos.y + body.height) continue;
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
       const min = c.r + radius;
@@ -205,6 +208,7 @@ export class World {
     }
 
     for (const c of this.cyls) {
+      if (!c.active) continue;
       const ox = o.x - c.x;
       const oz = o.z - c.z;
       const a = d.x * d.x + d.z * d.z;
