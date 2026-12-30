@@ -143,14 +143,14 @@ function toetsBeweeg(dt) {
 function naarKamp() { const k = [...tegels.values()].find(t => t.gebs.some(g => g.id === 'kamp')); if (k) { wens.x = k.x; wens.z = k.z; wens.d = Math.min(wens.d, 18); } }
 
 // ---------- plaatsen
-let modus = 'natuur', project = 'bos', mix = new Set(['hout']), zweef = null;
+let modus = 'natuur', project = 'bos', keus = 0, mix = new Set(['hout']), zweef = null;
 const stapel = [];
 // ---------- verhaal: sterren halen binnen een aantal tegels
 let verhaal = {}; // per missie de beste score
-const doelen = () => { const M = missieInfo(), alle = [...tegels.values()], x = M.extra || {}, n = s => alle.filter(t => t.pr && t.pr.v < 2 && (!s || t.pr.soort === s)).length;
+const doelen = () => { const M = missieInfo(), alle = [...tegels.values()], x = M.extra || {}, n = s => alle.filter(t => t.pr && t.pr.v < 2 && (!s || (t.pr.soort === s && !t.pr.n))).length;
   return [{ tekst: `${M.sterren} sterren`, stand: `${missie.sterren} van ${M.sterren} sterren`, ok: missie.sterren >= M.sterren },
     ...(x.super ? [{ tekst: `Supertegel ${era.tegels[x.super].vijf}`, ok: alle.some(t => t.super === x.super) }] : []),
-    ...(x.project ? [{ tekst: `Project ${era.projecten[x.project][0].toLowerCase()}`, ok: n(x.project) > 0 }] : []),
+    ...(x.project ? [{ tekst: `Project ${era.projecten[x.project][0][0].toLowerCase()}`, ok: n(x.project) > 0 }] : []),
     ...(x.projecten ? [{ tekst: `${x.projecten} projecten`, stand: `${Math.min(n(), x.projecten)} van ${x.projecten} projecten`, ok: n() >= x.projecten }] : [])]; };
 function toonMissie() {
   const M = missieInfo(); $('titel').textContent = M ? M.naam : 'Stille hoek'; $('missie').hidden = !M; $('menu-wereld').hidden = !!M; $('menu-missie').hidden = !M; if (!M) return;
@@ -176,7 +176,7 @@ function toonHoofdstuk(soort, id = missie.id) {
     einde: ['Alle tegels liggen', `Je eindstand is ${missie?.sterren} sterren. Je beste is ${verhaal[id] || 0}.`, (volgende ? knop('intro:' + volgende.id, 'Volgend hoofdstuk', 1) : knop('hoofdstukken', 'Naar de hoofdstukken', 1)) + knop('begin:' + id, 'Opnieuw') + knop('sluit', 'Rondkijken')],
     op: ['Je tegels zijn op', 'Geeft niets. Een eerste project van een soort levert nog 3 tegels op, en je laatste zetten kun je terugnemen.', knop('sluit', 'Verder kijken', 1) + knop('begin:' + id, 'Opnieuw beginnen') + knop('hoofdstukken', 'Hoofdstukken')] }[soort];
   $('hs-nr').textContent = `Hoofdstuk ${nr + 1} van ${era.missies.length}`; $('hs-titel').textContent = T[0]; $('hs-tekst').textContent = T[1]; $('hs-knoppen').innerHTML = T[2];
-  $('hs-doelen').innerHTML = soort === 'intro' ? [[`${M.sterren} sterren`, 'ster'], [`${M.tegels} tegels`, 'dobbel'], ...(x.super ? [[`Supertegel ${era.tegels[x.super].vijf}: vijf keer ${x.super} aan elkaar`, 'ster']] : []), ...(x.project ? [[`Project ${era.projecten[x.project][0].toLowerCase()}: ${era.projectkost[0]} punten ${x.project} en een vrije driehoek`, 'ster']] : []), ...(x.projecten ? [[`${x.projecten} projecten, je kiest zelf welke`, 'ster']] : []), ['Extra tegels: 2 voor de eerste supertegel van een soort, 3 voor het eerste project', 'plus']].map(([t, i]) => `<li>${ic(i)}${t}</li>`).join('')
+  $('hs-doelen').innerHTML = soort === 'intro' ? [[`${M.sterren} sterren`, 'ster'], [`${M.tegels} tegels`, 'dobbel'], ...(x.super ? [[`Supertegel ${era.tegels[x.super].vijf}: vijf keer ${x.super} aan elkaar`, 'ster']] : []), ...(x.project ? [[`Project ${era.projecten[x.project][0][0].toLowerCase()}: ${era.projectkost[0]} punten ${x.project} en een vrije driehoek`, 'ster']] : []), ...(x.projecten ? [[`${x.projecten} projecten, je kiest zelf welke`, 'ster']] : []), ['Extra tegels: 2 voor de eerste supertegel van een soort, 3 voor het eerste project', 'plus']].map(([t, i]) => `<li>${ic(i)}${t}</li>`).join('')
     : soort === 'einde' ? '' : doelen().map(d => `<li class="${d.ok ? 'ja' : ''}">${ic(d.ok ? 'ja' : 'nee')}${d.stand || d.tekst}</li>`).join('');
   const open = () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('d-hoofdstuk').showModal(); };
   soort === 'intro' ? open() : hoofdT = setTimeout(open, 1300);
@@ -237,13 +237,13 @@ function toonProefStand(tijd) {
   _v.set(t.x, 1.25, t.z).project(camera); $('punt').style.transform = `translate(${(_v.x + 1) / 2 * innerWidth}px,${(1 - _v.y) / 2 * innerHeight}px) translate(-50%,-50%)`;
 }
 function bouwProject(x, z) {
-  const kost = projectKost(project), naam = era.projecten[project][0];
+  const kost = projectKost(project), naam = era.projecten[project][keus][0];
   if (punten[project] < kost) { melding(`Nog ${kost - punten[project]} punten voor ${project} nodig`); return; }
   const p = projectPlekken(project).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
   if (!p) { melding(`Hiervoor heb je drie vrije tegels ${project} in een driehoek nodig`); return; }
   if (Math.hypot(p.x - x, p.z - z) > 1.2) { melding('Tik op een gouden plek'); return; }
-  punten[project] -= kost; for (const [t, v] of p.drie) { zetProject(t, project, v); } for (const [t] of p.drie) { huppen.delete(t); animaties.delete(t); kleed(t); }
-  const actie = { soort: 'project', ks: p.drie.map(([t]) => t.k), wat: project, kost }; const extra = missie && eersteProject(project) ? era.bonustegels.project : 0; telMissie(actie, extra, 0); onthoud(actie); hup(groep(p.drie[0][0], project)); geluid.klaar(); ontdek('p_' + project, true);
+  punten[project] -= kost; for (const [t, v] of p.drie) { zetProject(t, project, v, keus); } for (const [t] of p.drie) { huppen.delete(t); animaties.delete(t); kleed(t); }
+  const actie = { soort: 'project', ks: p.drie.map(([t]) => t.k), wat: project, kost }; const extra = missie && eersteProject(project) ? era.bonustegels.project : 0; telMissie(actie, extra, 0); onthoud(actie); hup(groep(p.drie[0][0], project)); geluid.klaar(); ontdek(projectId(project, keus), true);
   melding(`${naam} gebouwd! Tegels die je aan deze groep legt, leveren dubbele punten op.${extra ? ` En ${extra} extra tegels.` : ''}`); toonHand(); keurMissie(); veranderd();
 }
 function legHand(q, r, rot) {
@@ -321,8 +321,9 @@ function toonHand() {
 function toonProject() {
   $('p-soorten').innerHTML = TYPES.map(s => `<button type="button" data-p="${s}" aria-pressed="${s === project}" aria-label="${era.tegels[s].naam}: ${punten[s]} punten" class="${punten[s] >= projectKost(s) ? 'klaar' : ''}"><img alt="" src="${beelden[s]}">${punten[s]}</button>`).join('');
   $('b-project').classList.toggle('klaar', TYPES.some(s => punten[s] >= projectKost(s)));
-  const kost = projectKost(project), heb = punten[project], [naam, tekst] = era.projecten[project];
-  $('pr-beeld').src = beelden['p_' + project]; $('pr-naam').textContent = naam; $('pr-tekst').textContent = tekst; $('pr-balk').style.width = Math.min(100, heb / kost * 100) + '%';
+  const kost = projectKost(project), heb = punten[project], [naam, tekst] = era.projecten[project][keus];
+  $('pr-keus').innerHTML = era.projecten[project].map(([n], i) => `<button type="button" data-keus="${i}" aria-pressed="${i === keus}" aria-label="${n}" title="${n}"><img alt="" src="${beelden[projectId(project, i)]}"></button>`).join('');
+  $('pr-naam').textContent = naam; $('pr-tekst').textContent = tekst; $('pr-balk').style.width = Math.min(100, heb / kost * 100) + '%';
   $('pr-stand').textContent = heb < kost ? `${heb} van ${kost} punten voor ${project}` : projectPlekken(project).length ? `Kost ${kost} punten. Tik op een gouden plek.` : `Genoeg punten! Maak nog een vrije driehoek ${project}.`;
 }
 function zetStand(s) { modus = s; wisProef(); toonKansen(); for (const p of ['natuur', 'bouwen', 'project', 'weg']) $('p-' + p).hidden = p !== s; document.querySelectorAll('[data-stand]').forEach(b => b.setAttribute('aria-pressed', b.dataset.stand === s)); }
@@ -352,10 +353,10 @@ function maakBeelden() {
     const x = c.getContext('2d'); x.clearRect(0, 0, n, n); x.drawImage(doek, 0, 0); beelden[id] = c.toDataURL(); ruim(t); wisSpeciaal(t); rokers.clear();
   };
   TYPES.forEach(t => { schiet(t, t); era.mengsels[t]?.forEach(m => schiet(t + '+' + m, t + '+' + m)); }); Object.keys(era.recepten).forEach(g => schiet(g, 'weide', g));
-  for (const s of TYPES) { // projecten, los gefotografeerd
-    const G = PROJECT[s], a = plaats(G.pool, 0, 0, 0, { ry: .35 }), rad = G.rad && new THREE.Mesh(GEOrad, MAT); if (rad) { rad.position.set(...G.rad); rad.rotation.y = .35; scene.add(rad); }
+  for (const s of TYPES) for (const [i, G] of PROJECT[s].entries()) { // projecten, los gefotografeerd
+    const a = plaats(G.pool, 0, 0, 0, { ry: .35 }), rad = G.rad && projectRad(G, 0, 0, .35);
     cam.position.set(1.6, 2.7, 4.6); cam.lookAt(0, .55, 0); cam.fov = 21; cam.updateProjectionMatrix(); vulPools(0, 0, 9); renderer.render(scene, cam);
-    const x = c.getContext('2d'); x.clearRect(0, 0, n, n); x.drawImage(doek, 0, 0); beelden['p_' + s] = c.toDataURL(); a.pool.weg(a.id); if (rad) scene.remove(rad);
+    const x = c.getContext('2d'); x.clearRect(0, 0, n, n); x.drawImage(doek, 0, 0); beelden[projectId(s, i)] = c.toDataURL(); a.pool.weg(a.id); if (rad) scene.remove(rad);
   } P.aarde.mesh.visible = P.wolk.mesh.visible = true; proef = false;
 }
 
@@ -376,13 +377,15 @@ function knoppen() {
     const b = e.target.closest('button'); if (!b) return; geluid.start();
     if (b.dataset.stand) zetStand(b.dataset.stand);
     if (b.dataset.doe) { doe(b.dataset.doe); return; }
-    if (b.dataset.p) { project = b.dataset.p; toonProject(); toonKansen(); }
+    if (b.dataset.p) { project = b.dataset.p; keus = 0; toonProject(); toonKansen(); }
+    if (b.dataset.keus) { keus = +b.dataset.keus; toonProject(); }
     if (b.dataset.m) { mix.has(b.dataset.m) ? mix.delete(b.dataset.m) : mix.add(b.dataset.m); toonRecept(); }
     if (b.classList.contains('dicht')) b.closest('dialog').close();
   });
   $('b-ja').innerHTML = ic('ja'); $('b-nee').innerHTML = ic('nee'); $('b-draai').innerHTML = ic('rechts'); $('b-weg').innerHTML = ic('weg'); $('b-plus').innerHTML = ic('plus'); $('b-min').innerHTML = ic('min');
   $('b-ja').onclick = leg; $('b-nee').onclick = wisProef; $('b-draai').onclick = draaiProef;
   $('b-plus').onclick = () => wens.d = Math.max(ZMIN, wens.d / 1.35); $('b-min').onclick = () => wens.d = Math.min(ZMAX, wens.d * 1.35);
+  new ResizeObserver(() => document.documentElement.style.setProperty('--lade', $('lade').offsetHeight + 'px')).observe($('lade'));
   $('b-terug').disabled = true; $('b-terug').onclick = ongedaan;
   $('b-links').onclick = () => wens.az -= Math.PI / 6; $('b-rechts').onclick = () => wens.az += Math.PI / 6; $('b-thuis').onclick = naarKamp;
   $('b-tijd').onclick = () => { const l = Object.keys(TIJDNAAM); stand = l[(l.indexOf(stand) + 1) % 4]; toonTijd(); melding(TIJDNAAM[stand]); veranderd(); };
@@ -415,7 +418,7 @@ function sfeer(dt, tijd) {
   if (nacht > .05) { const a = vonk.geometry.attributes.position; for (let i = 0; i < 90; i++) a.setXYZ(i, om(i * 7.31 + Math.sin(tijd * .3 + i) * .6, doelC.x, 16), .25 + Math.sin(tijd * .7 + i * 2.1) * .18 + (i % 5) * .07, om(i * 3.77 + Math.cos(tijd * .26 + i * 1.7) * .6, doelC.z, 16)); a.needsUpdate = true; }
   if ((vogelT -= dt) < 0) { vogelT = 7 + Math.random() * 13; nacht < .4 ? geluid.vogel() : geluid.uil(); if (vlieg < 0 && nacht < .4 && Math.random() < .5) { vlieg = 0; vlucht.rz = (Math.random() - .5) * 14; vlucht.ox = doelC.x; vlucht.oz = doelC.z; } }
   if (vlieg >= 0) { vlieg += dt / 16; vlucht.visible = vlieg < 1; vlucht.position.set(vlucht.ox - 26 + vlieg * 52, 3.4, vlucht.oz + vlucht.rz + Math.sin(vlieg * 5) * 2); vlucht.rotation.y = Math.PI / 2; vlucht.children.forEach((v, i) => v.scale.set(.55 + .45 * Math.abs(Math.sin(tijd * 6 + i)), 1, 1)); if (vlieg >= 1) vlieg = -1; }
-  for (const m of molens.values()) m.rotation.z -= dt * (m.userData.v || .8);
+  for (const m of molens.values()) m.rotation[m.userData.as || 'z'] -= dt * (m.userData.v || .8);
   for (const v of vuren.values()) { const s = v.userData.s; v.scale.set(s * (1 + Math.sin(tijd * 9) * .1), s * (1 + Math.sin(tijd * 13) * .18), s); }
 }
 

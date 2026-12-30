@@ -14,9 +14,12 @@ const TIJDPERKEN = {
       strand:  { naam: 'Strand',  kleur: 0xf0d999, loop: 1.2, noot: 5, zak: 3, drie: ['palm', 'palmbomen'], vijf: 'vuurtoren' },
       akker:   { naam: 'Akker',   kleur: 0xb98d54, loop: 1.6, noot: 3, zak: 3, drie: ['verschrikker', 'een vogelverschrikker en meer graan'], vijf: 'reuzenpompoen' },
       berg:    { naam: 'Berg',    kleur: 0x9aa58b, loop: 3,   noot: 5, zak: 3, drie: ['sneeuw', 'sneeuwtoppen en meer steen'], vijf: 'vulkaan' },
+      sneeuw:  { naam: 'Sneeuw',  kleur: 0xe9f1f6, loop: 1.7, noot: 6, zak: 3, drie: ['pinguin', 'pinguïns'], vijf: 'iglo' },
+      woestijn: { naam: 'Woestijn', kleur: 0xe39a5f, loop: 1.6, noot: 2, zak: 3, drie: ['kameel', 'een kameel'], vijf: 'rotsboog' },
+      dorp:    { naam: 'Dorp',    kleur: 0xd9cbb2, loop: .9,  noot: 1, zak: 3, drie: ['fontein', 'een dorpsfontein'], vijf: 'klokkentoren' },
     },
     // Gemengde tegels: hoofdsoort + tweede deel. Ze tellen voor allebei mee.
-    mengsels: { weide: ['bos', 'bloemen', 'strand', 'akker', 'water'], bos: ['weide', 'rivier', 'bloemen', 'water'], bloemen: ['bos', 'water', 'rivier'], strand: ['water', 'bos', 'weide'], akker: ['bloemen', 'rivier', 'weide'], berg: ['bos', 'weide', 'water', 'rivier'] },
+    mengsels: { weide: ['bos', 'bloemen', 'strand', 'akker', 'water', 'dorp'], bos: ['weide', 'rivier', 'bloemen', 'water'], bloemen: ['bos', 'water', 'rivier'], strand: ['water', 'bos', 'weide', 'woestijn'], akker: ['bloemen', 'rivier', 'weide'], berg: ['bos', 'weide', 'water', 'rivier', 'sneeuw'], sneeuw: ['berg', 'bos', 'water'], woestijn: ['strand', 'berg', 'rivier'], dorp: ['weide', 'bos', 'bloemen', 'water'] },
     mengkans: .5,
     // bron = op welke tegel bewoners het halen
     materialen: {
@@ -43,6 +46,9 @@ const TIJDPERKEN = {
       palm:      ['Palmbomen', 'Driehoek van strand.'],
       verschrikker: ['Vogelverschrikker', 'Driehoek van akkers.'],
       sneeuw:    ['Sneeuwtoppen', 'Driehoek van bergen.'],
+      pinguin:   ['Pinguïns', 'Driehoek van sneeuw.'],
+      kameel:    ['Kameel', 'Driehoek van woestijn.'],
+      fontein:   ['Dorpsfontein', 'Driehoek van dorp.'],
       s_weide:   ['Oeroude eik', 'Vijf weides aan elkaar.'],
       s_bos:     ['Boomhut', 'Vijf bossen aan elkaar.'],
       s_bloemen: ['Regenboog', 'Vijf bloementegels aan elkaar.'],
@@ -51,7 +57,9 @@ const TIJDPERKEN = {
       s_strand:  ['Vuurtoren', 'Vijf stranden aan elkaar.'],
       s_akker:   ['Reuzenpompoen', 'Vijf akkers aan elkaar.'],
       s_berg:    ['Vulkaan', 'Vijf bergen aan elkaar.'],
-      ...Object.fromEntries([['weide', 'Kasteel'], ['bos', 'Bostempel'], ['bloemen', 'Botanische kas'], ['water', 'Groot zeilschip'], ['rivier', 'Waterpaleis'], ['strand', 'Reuzenrad'], ['akker', 'Markthal'], ['berg', 'Sterrenwacht']].map(([s, n]) => ['p_' + s, [n, `Prestigeproject voor ${s}.`]])),
+      s_sneeuw:  ['Iglo', 'Vijf sneeuwtegels aan elkaar.'],
+      s_woestijn: ['Rotsboog', 'Vijf woestijnen aan elkaar.'],
+      s_dorp:    ['Klokkentoren', 'Vijf dorpstegels aan elkaar.'],
       waterval:  ['Waterval', 'Een berg direct aan het water.'],
       brug:      ['Bruggetje', 'Laat bewoners een paar keer over het water gaan.'],
       hut:       ['Hut', 'Alleen hout.'],
@@ -63,16 +71,19 @@ const TIJDPERKEN = {
       molen:     ['Molen', 'Alle drie de materialen.'],
       dorp:      ['Een echt dorp', 'Tien bewoners in je wereld.'],
     },
-    // Prestigeprojecten: te koop met punten van die soort, en drie tegels groot.
+    // Prestigeprojecten: te koop met punten van die soort, en drie tegels groot. Per soort twee om uit te kiezen.
     projecten: {
-      weide:   ['Kasteel', 'Torens en vlaggen midden in het groen.'],
-      bos:     ['Bostempel', 'Een stille tempel tussen de bomen.'],
-      bloemen: ['Botanische kas', 'Een glazen koepel vol bloemen.'],
-      water:   ['Groot zeilschip', 'Ligt voor anker aan een eigen steiger.'],
-      rivier:  ['Waterpaleis', 'Fonteinen gevoed door de rivier.'],
-      strand:  ['Reuzenrad', 'Draait langzaam rond boven het zand.'],
-      akker:   ['Markthal', 'Kraampjes vol met de oogst.'],
-      berg:    ['Sterrenwacht', 'Kijkt \'s nachts naar de hemel.'],
+      weide:    [['Kasteel', 'Torens en vlaggen midden in het groen.'], ['Luchtballon', 'Klaar om op te stijgen boven de wei.']],
+      bos:      [['Bostempel', 'Een stille tempel tussen de bomen.'], ['Reuzenpanda', 'Zit tevreden tussen de bamboe.']],
+      bloemen:  [['Botanische kas', 'Een glazen koepel vol bloemen.'], ['Doolhof', 'Hoge heggen met een bloesemboom in het hart.']],
+      water:    [['Groot zeilschip', 'Ligt voor anker aan een eigen steiger.'], ['Zeedraak', 'Vriendelijk, zeggen de vissers.']],
+      rivier:   [['Waterpaleis', 'Fonteinen gevoed door de rivier.'], ['Watermolen', 'Het grote rad draait dag en nacht.']],
+      strand:   [['Reuzenrad', 'Draait langzaam rond boven het zand.'], ['Zandkasteel', 'Zo groot dat je erin kunt wonen.']],
+      akker:    [['Markthal', 'Kraampjes vol met de oogst.'], ['Grote windmolen', 'Hoge wieken boven het graan.']],
+      berg:     [['Sterrenwacht', 'Kijkt \'s nachts naar de hemel.'], ['Bergklooster', 'Witte muren hoog op de rots.']],
+      sneeuw:   [['IJspaleis', 'Torens van helder blauw ijs.'], ['Skihut', 'Warm hout, een dik pak sneeuw op het dak.']],
+      woestijn: [['Grote piramide', 'De gouden top vangt het eerste licht.'], ['Oase', 'Koel water, palmen en kleurige tenten.']],
+      dorp:     [['Stadhuis', 'Met een klok die je overal ziet.'], ['Draaimolen', 'Draait rondjes op het plein.']],
     },
     projectkost: [20, 15], // eerste project, en wat elk volgend project van die soort meer kost
     // Verhaal: haal het aantal sterren binnen het aantal tegels. Sterren zijn alle punten die je verdient.
@@ -116,7 +127,7 @@ const TIJDPERKEN = {
         intro: 'Het zeil hoort bij een groot schip. Het heeft alleen nog een zee nodig om op te varen.',
         slot: 'Het schip ligt voor anker. In de kajuit hangt de andere helft van de kaart.',
         start: [[0,0,'weide',['kamp','hut']],[1,0,'strand'],[2,-1,'water'],[2,0,'strand'],[-1,0,'weide']] },
-      { id: 'af', naam: 'De kaart is af', tegels: 40, sterren: 300, extra: { projecten: 2 }, meng: .45,
+      { id: 'af', naam: 'De kaart is af', tegels: 40, sterren: 300, extra: { projecten: 2 }, zak: { weide: 6, bos: 4, bloemen: 3, water: 3, rivier: 3, strand: 3, akker: 3, berg: 3 }, meng: .45,
         intro: 'Alle stukken liggen op tafel. Maak nu een land dat van jou is, met twee grote bouwwerken die iedereen ziet.',
         slot: 'De kaart is weer vol. Onderaan verschijnt een laatste zin in het handschrift van oma: "Mooier dan ik het me herinnerde."',
         start: [[0,0,'weide',['kamp','hut']],[1,0,'bloemen'],[0,1,'akker'],[-1,0,'bos'],[0,-1,'berg'],[1,-1,'rivier']] },
@@ -130,3 +141,5 @@ const TIJDPERKEN = {
     eerst: ['bos', 'berg+bos', 'strand'], // de eerste tegels van een nieuwe wereld: elk kan meteen een driehoek maken
   },
 };
+// Elk project is ook een ontdekking: p_<soort> voor het eerste, p2_<soort> voor het tweede.
+for (const e of Object.values(TIJDPERKEN)) for (const [s, l] of Object.entries(e.projecten)) l.forEach(([naam], n) => e.ontdekkingen[(n ? 'p2_' : 'p_') + s] = [naam, `Prestigeproject voor ${s}.`]);

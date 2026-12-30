@@ -256,6 +256,26 @@ function kleed(t) {
     strooi(4, .5, .85, (x, z) => put(P.pol, x, 0, z, { ry: R(0, 6), s: R(.9, 1.3), c: 0xe8dfa0 }));
     if (opHier() && !t.super) { for (const s of [1.15, .9]) { const p = zoekPlek(s > 1 ? .4 : .66); if (p) put(P.palm, p[0], 0, p[1], { s, ry: R(0, 6) }); } if (variant) { const p = zoekPlek(.52); if (p) put(P.parasol, p[0], 0, p[1], { ry: R(-.5, .5) }); } }
   }
+  if (hier('sneeuw')) {
+    strooi(5, .2, .8, (x, z) => put(P.heuvel, x, -.02, z, { s: R(.1, .2), sy: R(.07, .13), sx: R(.13, .24), sz: R(.12, .2), c: 0xffffff }));
+    for (const s of t.super || tweede ? [.8, 1] : [1.05, .8, .95, .7]) { const p = zoekPlek(R(.55, .72)); if (p && !bijPad(pad, ...p, .2)) put(P.sneeuwden, p[0], 0, p[1], { s, ry: R(0, 6) }); }
+    strooi(3, .2, .8, (x, z) => put(P.kei, x, 0, z, { s: R(.5, .9), ry: R(0, 6), c: 0xd5e6f2 }));
+    if (!t.super && variant === 1) { const p = zoekPlek(.3); if (p && !bijPad(pad, ...p, .18)) put(P.sneeuwpop, p[0], 0, p[1], { ry: R(-.6, .6) }); }
+    if (opHier() && !t.super) dier = 'pinguin';
+  }
+  if (hier('woestijn')) {
+    strooi(5, .2, .75, (x, z) => put(P.heuvel, x, -.03, z, { sx: R(.2, .34), sy: R(.08, .15), sz: R(.12, .2), ry: R(0, 3), c: 0xedab70 }));
+    for (const s of tweede || t.super ? [.95] : [1.1, .8, .65]) { const p = zoekPlek(R(.5, .7)); if (p && !bijPad(pad, ...p, .17)) put(P.cactus, p[0], 0, p[1], { s, ry: R(0, 6) }); }
+    strooi(4, .3, .82, (x, z) => put(P.kei, x, 0, z, { ry: R(0, 6), s: R(.6, 1.6), c: 0xe08a5c }));
+    if (opHier() && !t.super && (variant === 1 || proef)) dier = 'kameel'; // een enkele, geen kudde
+  }
+  if (hier('dorp')) {
+    HOEK.forEach(([a, b], i) => { const x = a * .6, z = b * .6, s = R(.95, 1.15), k = Math.floor(rnd() * 3), leeg = rnd() < .14; if (leeg || !mag(x, z) || bijPad(pad, x, z, .2)) return; put(P['huisje' + k], x, 0, z, { s, ry: Math.atan2(-x, -z) + R(-.15, .15) }); });
+    if (!t.super) { if (opHier() && mag(0, tweede ? .001 : 0)) put(P.fontein, 0, 0, 0); else if (opHier()) { const p = zoekPlek(.35); if (p) put(P.fontein, p[0], 0, p[1], { s: .8 }); } }
+    strooi(3, .3, .5, (x, z) => put(P.lantaarn, x, 0, z), .12);
+    strooi(5, .72, .86, (x, z, i) => i % 2 ? put(P.bloem, x, 0, z, { s: 1.2, c: 0xff8fb1 }) : put(P.eik, x, 0, z, { s: R(.35, .5), ry: R(0, 6) }));
+    put(P.gloed, 0, .02, 0, { s: 1.5 });
+  }
   if (hoofd === 'rivier' || tweede === 'rivier') {
     nu = 'rivier'; if (hoofd === 'rivier') strooi(12, .2, .84, (x, z, i) => { if (droog(x, z)) i % 3 ? put(P.pol, x, 0, z, { ry: R(0, 6), s: R(.7, 1.2) }) : put(P.riet, x, 0, z, { ry: R(0, 6), s: R(.6, .85) }); });
     if (opHier() && !t.super) dier = 'vis';
@@ -296,6 +316,9 @@ function kleed(t) {
     if (s === 'berg') { const c = [0xf4ece0, 0xe6e8ea, 0xf0e2d6][variant]; for (const [u, w, h] of [[R(-.12, .12), .42, R(.55, .8)], [R(.25, .36), .26, R(.3, .45)], [R(-.36, -.25), .26, R(.3, .45)]]) { const p = langs(u); if (dicht(p)) put(P.top, p[0], 0, p[1], { sx: w, sy: h, sz: w * .95, ry: R(0, 6), c }); } }
     const stroom = t.rl.includes(d) || (t.deel === 'water' || b.deel === 'water') && [t, b].some(k => k.rv?.some(p => Math.hypot(p[0] + k.x - t.x - x, p[1] + k.z - t.z - z) < .2));
     if (s === 'bloemen') for (const u of [-.3, .3]) { const p = langs(u + R(-.05, .05)); if (dicht(p)) put(P.bloesem, p[0], 0, p[1], { s: R(.65, .9), ry: R(0, 6) }); }
+    if (s === 'sneeuw') for (const u of [-.32, .3]) { const p = langs(u); if (dicht(p)) put(P.sneeuwden, p[0], 0, p[1], { s: R(.6, .95), ry: R(0, 6) }); }
+    if (s === 'woestijn') { const p = langs(R(-.3, .3)); if (dicht(p)) put(P.heuvel, p[0], -.03, p[1], { sx: R(.25, .36), sy: R(.12, .2), sz: R(.18, .26), ry: R(0, 3), c: 0xedab70 }); }
+    if (s === 'dorp') for (const u of [-.27, .27]) { const p = langs(u), k = Math.floor(rnd() * 3); if (dicht(p)) put(P['huisje' + k], p[0], 0, p[1], { s: R(.85, 1), ry: Math.atan2(x, z) + (u > 0 ? Math.PI : 0) }); }
     if (s === 'bos') for (const u of [-.3, .02, .32]) { if (stroom && Math.abs(u) < .2) continue; const p = langs(u + R(-.05, .05)); if (dicht(p)) put([P.den, P.eik, P.eik, P.berk][Math.floor(rnd() * 4)], p[0], 0, p[1], { s: R(.7, 1), ry: R(0, 6) }); }
   }
   // Paden, of planken over water
@@ -304,7 +327,7 @@ function kleed(t) {
     if (l < .05) continue;
     const nat = heeft_water ? (x, z) => t.veld(x, z) > .03 : null;
     if (nat) { for (let u = .06; u < l; u += .125) if (nat(a[0] + dx * u / l, a[1] + dz * u / l)) put(P.plank, a[0] + dx * u / l, .025, a[1] + dz * u / l, { ry: ry + R(-.06, .06) }); ontdek('brug'); }
-    const verf2 = hoofd === 'berg' ? 0xb3ab97 : hoofd === 'strand' ? 0xdcbf7d : 0xdcc48f;
+    const verf2 = hoofd === 'berg' ? 0xb3ab97 : hoofd === 'strand' ? 0xdcbf7d : hoofd === 'sneeuw' ? 0xc3cfd6 : hoofd === 'woestijn' ? 0xc9824c : hoofd === 'dorp' ? 0xb8ab93 : 0xdcc48f;
     if (nat) { for (let u = .06; u < l; u += .12) { const x = a[0] + dx * u / l, z = a[1] + dz * u / l; if (!nat(x, z)) put(P.pad, x, .002, z, { ry, sz: .14, c: verf2 }); } }
     else if (!nat) put(P.pad, a[0] + dx / 2, .001 + R(0, .003), a[1] + dz / 2, { ry, sz: l + .1, c: verf2 });
   }
@@ -328,8 +351,8 @@ function kleed(t) {
     if (G) { let ry = .3, gx = 0, gz = 0; if (t.super === 'rivier') { const a = t.rv[7], b = t.rv[9]; if (a && b) { ry = Math.atan2(a[0] - b[0], a[1] - b[1]); gx = t.rv[8][0]; gz = t.rv[8][1]; } } put(G.pool, gx, 0, gz, { ry }); if (G.gloed) put(P.gloed, 0, .03, 0, { s: G.gloed }); if (G.rook) t.rook.push(G.rook); }
   }
   if (PP && t.pr.v < 2) { // een van de drie tegels tekent het project
-    const G = PROJECT[t.pr.soort], y = t.pr.soort === 'water' ? -.09 : 0; put(G.pool, PP[0], y, PP[1], { ry: .2 }); put(P.gloed, PP[0], .05, PP[1], { s: G.gloed });
-    if (G.rad) { zetSpeciaal(molens, t, 7, GEOrad, [PP[0] + G.rad[0], G.rad[1], PP[1]], .2, 1); molens.get(t.k + '/7').userData.v = .22; }
+    const G = PROJECT[t.pr.soort][t.pr.n], y = t.pr.soort === 'water' ? -.09 : 0; put(G.pool, PP[0], y, PP[1], { ry: .2 }); put(P.gloed, PP[0], .05, PP[1], { s: G.gloed });
+    if (G.rad) molens.set(t.k + '/7', projectRad(G, t.x + PP[0], t.z + PP[1], .2));
   }
   t.rook.length ? rokers.add(t) : rokers.delete(t);
   zetDier(t, dier);
@@ -355,7 +378,7 @@ function zetDier(t, soort) {
   if (l) { l.lijst.forEach(d => scene.remove(d.o)); dieren.delete(t.k); }
   const geteld = [...dieren.values()].filter(d => d.soort === soort).length;
   if (!soort || geteld > 24 || (soort === 'hert' && toeval(zaadVan(t.r, t.q))() < .35 && geteld)) return;
-  const lijst = Array.from({ length: { hert: 1, eend: 2, schaap: 2, vlinder: 3, konijn: 2, vis: 2, walvis: 1 }[soort] }, (_, i) => {
+  const lijst = Array.from({ length: { hert: 1, eend: 2, schaap: 2, vlinder: 3, konijn: 2, vis: 2, walvis: 1, pinguin: 3, kameel: 1 }[soort] }, (_, i) => {
     const o = new THREE.Mesh(DIER[soort], soort === 'vlinder' ? new THREE.MeshLambertMaterial({ vertexColors: true, color: [0xffd95a, 0xff9ec0, 0xffffff][i] }) : MAT);
     o.castShadow = soort !== 'vlinder'; if (soort === 'schaap' && i) o.scale.setScalar(.75); if (soort === 'eend' && i) o.scale.setScalar(.8);
     o.position.set(t.x + (Math.random() - .5) * .5, 0, t.z + (Math.random() - .5) * .5); scene.add(o);
@@ -379,7 +402,7 @@ function beweegDieren(dt, tijd) {
     if (d.doel) {
       const dx = d.doel[0] - p.x, dz = d.doel[1] - p.z, l = Math.hypot(dx, dz), v = soort === 'eend' ? .12 : .2;
       if (l < .03) { d.doel = null; d.wacht = 2 + Math.random() * 6; }
-      else { p.x += dx / l * v * dt; p.z += dz / l * v * dt; draai(d.o, Math.atan2(dx, dz), dt * 3); p.y = basis + (soort === 'eend' ? 0 : Math.abs(Math.sin(tijd * 7 + d.fase)) * (soort === 'konijn' ? .06 : .02)); }
+      else { p.x += dx / l * v * dt; p.z += dz / l * v * dt; draai(d.o, Math.atan2(dx, dz), dt * 3); p.y = basis + (soort === 'eend' ? 0 : Math.abs(Math.sin(tijd * 7 + d.fase)) * (soort === 'konijn' ? .06 : soort === 'kameel' ? .008 : .02)); }
     } else {
       p.y = basis; d.wacht -= dt;
       if (d.wacht < 0) { const a = Math.random() * 6.28, r = Math.random() * .6; d.doel = [t.x + Math.cos(a) * r, t.z + Math.sin(a) * r]; }
@@ -438,7 +461,7 @@ function telPunten(t) {
 }
 // Projecten: drie vrije tegels van dezelfde soort rond een hoekpunt
 const projectKost = s => era.projectkost[0] + era.projectkost[1] * [...tegels.values()].filter(t => t.pr?.soort === s && t.pr.v < 2).length;
-function zetProject(t, soort, v) { const [x, z] = punt(v); t.pr = { soort, v, id: `${Math.round((t.x + x) * 10)}/${Math.round((t.z + z) * 10)}` }; }
+function zetProject(t, soort, v, n = 0) { const [x, z] = punt(v); t.pr = { soort, v, n, id: `${Math.round((t.x + x) * 10)}/${Math.round((t.z + z) * 10)}` }; }
 function projectPlekken(s) {
   const kan = t => is(t, s) && !t.super && !t.pr && !t.gebs.length, l = [];
   for (const t of tegels.values()) if (kan(t)) for (const v of [0, 1]) { const a = buur(t, v), b = buur(t, v + 1); if (kan(a) && kan(b)) { const [x, z] = punt(v); l.push({ x: t.x + x, z: t.z + z, drie: [[t, v], [a, v + 2], [b, v + 4]] }); } }
@@ -468,7 +491,7 @@ function extra(t) {
   if (t.trees?.some(b => b.g < 1)) e.b = t.trees.map(b => af(b.g));
   if (t.groei < 1) e.g = af(t.groei);
   if (t.super) e.S = t.super;
-  if (t.pr) e.P = [t.pr.soort, t.pr.v];
+  if (t.pr) e.P = [t.pr.soort, t.pr.v, t.pr.n];
   if (t.deel) e.d = [t.deel, t.rot];
   if (is(t, 'rivier')) e.r = t.rl.slice();
   if (t.gebs.length) e.H = t.gebs.map(g => [g.id, g.p, g.af ? 1 : 0, g.in]);
@@ -481,7 +504,7 @@ function pasToe(t, e) {
   if (Array.isArray(e.r)) t.rl = e.r.filter(d => Number.isInteger(d) && d >= 0 && d < 6).slice(0, 3);
   if (Array.isArray(e.b) && e.b.length && is(t, 'bos')) t.trees = e.b.slice(0, 6).map(g => ({ g: getal(g, 0, 1) }));
   if (e.g !== undefined) t.groei = getal(e.g, 0, 1);
-  if (Array.isArray(e.P) && is(t, e.P[0]) && HOEK[e.P[1]]) zetProject(t, e.P[0], e.P[1]);
+  if (Array.isArray(e.P) && is(t, e.P[0]) && HOEK[e.P[1]]) zetProject(t, e.P[0], e.P[1], e.P[2] === 1 ? 1 : 0);
   if (e.S) t.super = is(t, e.S) ? e.S : t.type;
   // Oudere werelden hadden een gebouw per tegel (e.h), nu meerdere (e.H).
   for (const [id, p, klaar, inn] of Array.isArray(e.H) ? e.H.filter(Array.isArray) : Array.isArray(e.h) ? [[e.h[0], 0, e.h[1], e.h[2]]] : []) {

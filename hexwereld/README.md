@@ -24,7 +24,7 @@ Open `index.html` in een browser. Er is geen buildstap of server nodig.
 
 ## Punten en projecten
 
-Elke passende zijde geeft punten voor die soort (`telPunten` in `wereld.js`); groepen verbinden geeft een bonus. Met de punten koop je een prestigeproject (`projecten` in `data.js`, vormen in `PROJECT`) op een vrije driehoek van die soort.
+Elke passende zijde geeft punten voor die soort (`telPunten` in `wereld.js`); groepen verbinden geeft een bonus. Met de punten koop je een prestigeproject (`projecten` in `data.js`, vormen in `PROJECT`) op een vrije driehoek van die soort. Elke soort heeft twee projecten om uit te kiezen (`PROJECT` en `PROJECT2` in `modellen.js`); een bewaarde wereld onthoudt met een nummer welk van de twee er staat. Er zijn elf soorten; sneeuw, woestijn en dorp komen alleen in de eindeloze modus voor.
 
 ## Verhaal
 
