@@ -45,6 +45,15 @@ MATwater.onBeforeCompile = s => {
     float g1 = sin(vW.x * 2.6 + uT * .5 + sin(vW.z * 1.7)) * sin(vW.z * 5.2 - uT * .6 + sin(vW.x * 2.1) * 1.4);
     diffuseColor.rgb += smoothstep(.72, .8, g1) * .16;`);
 };
+// Oeverland: de kleur volgt per pixel uit 'veld', de afstand tot de waterlijn. Zo blijft elke oever vloeiend.
+const MAToever = new THREE.MeshLambertMaterial({ vertexColors: true });
+MAToever.onBeforeCompile = s => {
+  s.vertexShader = 'attribute float veld; varying float vV;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vV = veld;');
+  s.fragmentShader = 'varying float vV;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float w1 = fwidth(vV) + .0001; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .67, .36), smoothstep(-w1, w1, vV - .008));
+    diffuseColor.rgb *= 1. - .16 * smoothstep(.062 - w1, .062 + w1, vV);`);
+};
+const MATvlak = new THREE.MeshLambertMaterial(); MATvlak.onBeforeCompile = MATwater.onBeforeCompile;
 const MATraam = new THREE.MeshBasicMaterial({ color: 0x3d5a63 });
 const MATring = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .34, depthWrite: false });
 const MATrook = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false });
@@ -110,11 +119,6 @@ const _c = new THREE.Color();
 function verf(s, c) { (c.isColor ? c : _c.set(c)).toArray(s.pool.C, s.id * 3); s.pool.vuil = true; }
 
 const hx = (a, b, h, c, y) => cil(a, b, h, 6, c, 0, y, 0);
-function oever() { // trapezium langs een rand (richting +x), sluit in verstek aan op de buurrand
-  const a = .866, b = .72, h = .17, f = b / a / 2, P = [[a, -.5], [a, .5], [b, f], [b, -f]];
-  const v = new THREE.Shape(P.map(p => new THREE.Vector2(p[0], -p[1])));
-  return mk(deel(new THREE.ExtrudeGeometry(v, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2), 0xffffff, 0, -h, 0));
-}
 function wig() { // een zesde deel van een tegel, richting +x
   const v = new THREE.Shape([[0, 0], [.836, -.483], [.836, .483]].map(p => new THREE.Vector2(...p)));
   return mk(deel(new THREE.ShapeGeometry(v).rotateX(-Math.PI / 2), 0xffffff));
@@ -139,8 +143,7 @@ const halm = [[-.05, -.04], [.05, -.02], [0, .05], [-.06, .05], [.07, .06]];
 const P = {
   plak: new Pool(mk(hx(.965, 1, .03, 0xffffff, -.03), hx(1, 1, .13, 0xf0f0f0, -.16)), MAT, { werpt: false }),
   aarde: new Pool(mk(hx(1, .84, .42, 0xa87850, -.58), hx(.84, .3, .5, 0x8d6748, -1.08)), MAT, { werpt: false, vangt: false }),
-  water: new Pool(mk(hx(1, 1, .09, 0xffffff, -.17)), MATwater, { werpt: false }),
-  oever: new Pool(oever(), MAT, { werpt: false }),
+  water: new Pool(new THREE.CircleGeometry(1.004, 6, Math.PI / 6).rotateX(-Math.PI / 2).translate(0, -.08, 0), MATvlak, { werpt: false }),
   den: new Pool(mk(cil(.035, .05, .22, 5, HOUT, 0, 0, 0), cil(0, .25, .36, 7, 0x3f8a55, 0, .16, 0), cil(0, .2, .32, 7, 0x4c9a5e, 0, .36, 0), cil(0, .14, .28, 7, 0x5daa69, 0, .56, 0)), MATblad),
   eik: new Pool(mk(cil(.035, .055, .32, 5, HOUT, 0, 0, 0), bol(.22, 0x6cb04f, 0, .5, 0, [1, .95, 1]), bol(.15, 0x7fc15b, .13, .42, .08), bol(.14, 0x5ea348, -.13, .44, -.04)), MATblad),
   berk: new Pool(mk(cil(.022, .032, .42, 5, 0xf1eee4, 0, 0, 0), bol(.16, 0xb5cf58, 0, .56, 0, [1, 1.35, 1])), MATblad),
@@ -154,7 +157,7 @@ const P = {
   lelie: new Pool(mk(cil(.085, .085, .012, 7, 0x5fa758, 0, 0, 0), bol(.026, 0xffd9e8, .02, .03, 0, [1, 1, 1], 0)), MAT, { werpt: false, klein: true }),
   voor: new Pool(mk(box(1, .035, .13, 0xffffff, 0, 0, 0)), MAT, { werpt: false }),
   graan: new Pool(mk(...halm.flatMap(([x, z]) => [cil(.008, .01, .2, 3, 0xffffff, x, 0, z), cil(.004, .022, .1, 4, 0xffffff, x, .18, z)])), MATblad, { werpt: false }),
-  wig: new Pool(wig(), MAT, { werpt: false }), wigwater: new Pool(wig(), MATwater, { werpt: false }),
+  wig: new Pool(wig(), MAT, { werpt: false }),
   mesa: new Pool(mk(cil(.92, 1, .28, 9, 0xb98a68, 0, 0, 0), cil(.8, .9, .2, 9, 0xd3a57c, 0, .28, 0), cil(.76, .8, .3, 9, 0xb98a68, 0, .48, 0), cil(.68, .76, .16, 9, 0xd9b08a, 0, .78, 0), cil(.66, .69, .06, 9, 0x94bd62, 0, .94, 0))),
   kap: new Pool(mk(cil(.93, 1, 1, 9, 0xffffff, 0, 0, 0))),
   spits: new Pool(mk(cil(.25, 1, .6, 5, 0x9a9c98, 0, 0, 0), cil(0, .25, .4, 5, 0xb6b8b2, 0, .6, 0))),
@@ -166,8 +169,6 @@ const P = {
   pad: new Pool(mk(box(.13, .012, 1, 0xffffff, 0, 0, 0)), MAT, { werpt: false }),
   plank: new Pool(mk(box(.26, .03, .1, LICHTHOUT, 0, 0, 0))),
   steiger: new Pool(mk(...[[-.4, -.5], [.4, -.5], [-.4, .15], [.4, .15]].map(([x, z]) => cil(.016, .016, .62, 4, LICHTHOUT, x, 0, z)), box(.84, .025, .025, LICHTHOUT, 0, .42, .15), box(.84, .025, .025, LICHTHOUT, 0, .42, -.5), box(.3, .05, .1, HOUT, .5, 0, .35))),
-  strook: new Pool(mk(box(1, .035, 1, 0xffffff, 0, 0, 0)), MAT, { werpt: false }),
-  stroom: new Pool(mk(box(1, .012, 1, 0xffffff, 0, 0, 0)), MATwater, { werpt: false }),
   schelp: new Pool(mk(cil(.01, .035, .02, 5, 0xffffff, 0, 0, 0)), MAT, { werpt: false, klein: true }),
   palm: new Pool(mk(cil(.025, .035, .3, 5, 0xb08250, 0, 0, 0, 0, 0, -.18), cil(.018, .025, .3, 5, 0xb98c58, .054, .29, 0, 0, 0, -.34),
     ...[0, 1, 2, 3, 4, 5].flatMap(i => { const a = i * 1.047, c = i % 2 ? 0x55a653 : 0x6abb5c; return [deel(new THREE.BoxGeometry(.075, .012, .2).translate(0, 0, .1), c, .15, .575, 0, -.12, a), deel(new THREE.BoxGeometry(.055, .012, .17).translate(0, 0, .08), c, .15 + Math.sin(a) * .19, .597, Math.cos(a) * .19, .6, a)]; }),

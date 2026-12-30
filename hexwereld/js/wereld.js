@@ -89,12 +89,85 @@ function verbindRivier(t, alleenKijken) {
 // Plekken waar een nog niet gelegde tegel een rivier in water laat uitmonden
 const mondingen = t => DIRS.filter((_, d) => { const b = buur(t, d); return b && ((t.rl.includes(d) && natTegel(b)) || (natTegel(t) && is(b, 'rivier') && stroomt(b) && kanMonden(b))); }).length;
 // Na het komen of gaan van een supertegel kan een rivier ernaast anders lopen
-const kleedOevers = t => { for (const b of buren(t)) if (b && (is(b, 'rivier') || b.deel === 'water') && !animaties.has(b)) kleed(b); };
+const kleedOevers = t => { for (const b of buren(t)) if (b && (is(b, 'rivier') || is(b, 'water')) && !animaties.has(b)) kleed(b); };
 function rivierLoop(t) {
   const nb = buren(t), w = t.rl.filter(d => stroomt(nb[d]));
+  if (w.length > 2) { // de twee die het rechtst tegenover elkaar liggen vormen de hoofdstroom
+    const boog = (a, b) => Math.min((a - b + 6) % 6, (b - a + 6) % 6); let beste = w, m = 0;
+    for (const p of [[0, 1, 2], [0, 2, 1], [1, 2, 0]]) { const v = boog(w[p[0]], w[p[1]]); if (v > m) { m = v; beste = p.map(i => w[i]); } } return beste;
+  }
   if (w.length > 1) return w;
   if (w.length) { const o = (w[0] + 3) % 6; return nb[o] ? w : [w[0], o]; }
-  const d = [0, 1, 2].find(d => !nb[d] && !nb[d + 3]) ?? [0, 1, 2].find(d => !nb[d] || !nb[d + 3]) ?? 0; return [d, d + 3];
+  const d = [0, 1, 2].find(d => !nb[d] && !nb[d + 3]) ?? [0, 1, 2].find(d => !nb[d] || !nb[d + 3]); return d === undefined ? [] : [d, d + 3].filter(d => !nb[d]);
+}
+
+// ---------- water: rivieren, meren en halve meren vormen samen een doorlopend veld.
+// veld > 0 is oever of water, veld < 0 is land. Buurtegels rekenen op hun grens hetzelfde uit, dus er is geen naad.
+const BREED = .27, WATERPEIL = -.08;
+const natZij = (t, d) => zijSoort(t, (d + 6) % 6) === 'water';
+const isStroom = t => t.super ? t.super === 'rivier' : is(t, 'rivier');
+const kromme = (a, c, d, b, f = () => [0, 0]) => Array.from({ length: 17 }, (_, i) => { const u = i / 16, v = 1 - u, [ox, oz] = f(u); return [0, 1].map(k => v * v * v * a[k] + 3 * v * v * u * c[k] + 3 * v * u * u * d[k] + u * u * u * b[k] + (k ? oz : ox)).concat(BREED); });
+function stroomLijn(t) { // punten [x, z, straal] van de stroom op deze tegel
+  const nb = buren(t), maal = (d, v) => RAND[d].map(k => k * v);
+  if (isStroom(t)) {
+    const w = rivierLoop(t), rnd = toeval(zaadVan(t.q, t.r) + 7), s = [rnd() - .5, rnd() - .5], uit = (d, l) => { if (nb[d] && natZij(nb[d], d + 3)) for (let v = 1.07; v < 1.5; v += .07) l.push([...maal(d, v), BREED]); return l; };
+    if (w.length < 2) { const l = [[0, 0, .42], [.1, .06, .36], [-.1, .05, .36]]; return w.length ? uit(w[0], [...kromme([0, 0], [0, 0], maal(w[0], .4), RAND[w[0]]), ...l]) : l; }
+    const [a, b, c] = w, scherp = Math.min((a - b + 6) % 6, (b - a + 6) % 6) === 1;
+    const l = kromme(RAND[a], maal(a, .3), maal(b, .3), RAND[b], u => { const k = scherp ? 0 : .42 * Math.sin(Math.PI * u) ** 2; return [s[0] * k, s[1] * k]; });
+    if (c !== undefined) { const m = l[8]; l.push(...kromme(RAND[c], maal(c, .5), [(m[0] + RAND[c][0] * .3) * .8, (m[1] + RAND[c][1] * .3) * .8], m)); uit(c, l); }
+    uit(a, l); return uit(b, l);
+  }
+  // half meer: een rivier aan de droge kant stroomt door naar het water
+  const l = []; if (!t.super && t.deel === 'water') for (let d = 0; d < 6; d++) if (!natZij(t, d) && nb[d] && is(nb[d], 'rivier') && stroomt(nb[d]) && nb[d].rl.includes((d + 3) % 6)) { const m = maal((t.rot + 1) % 6, .5); l.push(...kromme(RAND[d], maal(d, .4), [0, 0], m)); }
+  return l;
+}
+const heeftVeld = t => isStroom(t) || [0, 1, 2, 3, 4, 5].some(d => natZij(t, d));
+function maakVeld(t) { // geeft veld(x, z) in tegelcoordinaten
+  const nb = buren(t), lijn = [], seg = [], O = [0, 0], al = new Set();
+  for (const k of [t, ...nb]) if (k) {
+    const ox = k.x - t.x, oz = k.z - t.z, erbij = (a, b) => { const mx = (a[0] + b[0]) / 2 + ox, mz = (a[1] + b[1]) / 2 + oz, id = Math.round(mx * 50) + ',' + Math.round(mz * 50); if (Math.hypot(mx, mz) < 2 && !al.has(id)) { al.add(id); seg.push([a[0] + ox, a[1] + oz, b[0] - a[0], b[1] - a[1], (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2]); } };
+    for (const [x, z, r] of k === t ? t.rv : stroomLijn(k)) if (Math.hypot(x + ox, z + oz) < 1.5) lijn.push([x + ox, z + oz, r]);
+    for (let d = 0; d < 6; d++) {
+      const b = k === t ? nb[d] : buur(k, d), nat = natZij(k, d), p0 = punt((d + 5) % 6), p1 = punt(d);
+      if (b && nat !== natZij(b, d + 3)) erbij(p0, p1);
+      if (nat && !natZij(k, d + 1)) erbij(O, p1);
+      if (nat && !natZij(k, d + 5)) erbij(O, p0);
+    }
+  }
+  return Object.assign((x, z) => {
+    let m = .5, r = -.5;
+    for (const [ax, az, dx, dz, l] of seg) { const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), v = Math.hypot(ax + dx * u - x, az + dz * u - z); if (v < m) m = v; }
+    if (!natZij(t, zijde(x, z))) m = -m;
+    for (const [a, b, s] of lijn) { const v = s - Math.hypot(a - x, b - z); if (v > r) r = v; }
+    const K = .16, h = Math.max(K - Math.abs(m - r), 0) / K; let f = Math.max(m, r) + h * h * K / 4;
+    if (f > 0) { const X = x + t.x, Z = z + t.z; f += Math.min(1, f / .1) * .022 * (Math.sin(X * 5.3 + Z * 2.1) + Math.sin(Z * 6.1 - X * 3.3)); }
+    return f;
+  }, { oever: seg.length + lijn.length > 0 });
+}
+// Een vast rooster over de zeshoek; per tegel wordt daar het oeverland van gemaakt.
+const ROOSTER = (() => {
+  const N = 13, V = [], I = [], idx = new Map(), nr = (x, z, rand) => { const k = Math.round(x * 1e4) + ',' + Math.round(z * 1e4); if (!idx.has(k)) { idx.set(k, V.length); V.push([x, z, rand]); } return idx.get(k); };
+  const zijkant = [];
+  for (let d = 0; d < 6; d++) { const A = punt((d + 5) % 6), B = punt(d), p = (i, j) => nr((A[0] * (i - j) + B[0] * j) / N, (A[1] * (i - j) + B[1] * j) / N, i === N);
+    for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) { I.push(p(i, j), p(i + 1, j), p(i + 1, j + 1)); if (j < i) I.push(p(i, j), p(i + 1, j + 1), p(i, j + 1)); }
+    for (let j = 0; j < N; j++) zijkant.push([p(N, j), p(N, j + 1)]); }
+  const [a, b, c] = I.slice(0, 3).map(i => V[i]); if ((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0) for (let i = 0; i < I.length; i += 3) [I[i + 1], I[i + 2]] = [I[i + 2], I[i + 1]];
+  return { V, I, zijkant };
+})();
+function oeverland(t, kleur) {
+  const { V, I, zijkant } = ROOSTER, n = V.length, pos = [], veld = [], kl3 = [], ix = I.slice();
+  for (const [x, z, rand] of V) { const f = t.veld(x, z), h = f > 0 ? -Math.min(.24, f * 1.05) : 0; pos.push(x, rand ? Math.min(h, -.03) : h, z); veld.push(f); kl3.push(kleur.r, kleur.g, kleur.b); }
+  // zijkant: land loopt door tot de aarde, open water laat een blauwe rand zien; tussen buren blijft hij onder water
+  const wk = kl(era.tegels.water.kleur).clone();
+  const nb = buren(t), N1 = zijkant.length / 6;
+  zijkant.forEach(([a, b], i) => { const s = pos.length / 3, peil = nb[Math.floor(i / N1)] ? -.13 : WATERPEIL; for (const i of [a, b]) { const h = pos[i * 3 + 1], nat = h < WATERPEIL, c = nat ? wk : kleur; for (const y of [nat ? peil : h, -.17]) { pos.push(pos[i * 3], y, pos[i * 3 + 2]); veld.push(nat ? -1 : Math.min(veld[i], .05)); kl3.push(c.r * .92, c.g * .92, c.b * .92); } } ix.push(s, s + 1, s + 2, s + 1, s + 3, s + 2, s, s + 2, s + 1, s + 1, s + 2, s + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(kl3, 3)); g.setAttribute('veld', new THREE.Float32BufferAttribute(veld, 1));
+  // normalen alleen uit het bovenvlak, de zijkant kijkt naar buiten
+  g.setIndex(I); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = n; i < pos.length / 3; i++) { const x = pos[i * 3], z = pos[i * 3 + 2], l = Math.hypot(x, z); N.setXYZ(i, x / l, 0, z / l); } g.setIndex(ix);
+  const mesh = new THREE.Mesh(g, MAToever); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; scene.add(mesh);
+  // doet zich voor als onderdeel uit een pool, zodat neerleggen, passen en huppen vanzelf meewerken
+  const pool = { basis: true, M: mesh.matrix.elements, set vuil(_) { mesh.matrixWorldNeedsUpdate = true; }, weg() { scene.remove(mesh); g.dispose(); } };
+  const s = { pool, id: 0, x: t.x, y: 0, z: t.z }; zet(s); return s;
 }
 
 function ruim(t) { for (const s of t.slots) s.pool.weg(s.id); t.slots = []; animaties.delete(t); huppen.delete(t); }
@@ -106,11 +179,11 @@ function kleed(t) {
   ruim(t);
   const rnd = toeval(zaadVan(t.q, t.r)), R = (a, b) => a + rnd() * (b - a), nb = buren(t), n = type => nb.filter(b => b?.type === type).length;
   const pad = lijnstukken(t), put = (pool, x, y, z, o) => { const s = plaats(pool, t.x + x, y, t.z + z, o); t.slots.push(s); return s; };
-  let nu = t.super || t.type; t.rv = [];
+  let nu = t.super || t.type; const heeft_water = heeftVeld(t); t.rv = stroomLijn(t); t.veld = heeft_water ? maakVeld(t) : () => -1;
   const hoofd = nu, tweede = t.super ? null : t.deel, hier = soort => hoofd === soort || tweede === soort ? (nu = soort, true) : false;
-  const droog = (x, z) => t.rv.every(p => Math.hypot(p[0] - x, p[1] - z) > .29);
+  const droog = (x, z) => t.veld(x, z) < -.03;
   const PP = t.pr && punt(t.pr.v), vrijVan = (x, z) => !PP || Math.hypot(x - PP[0], z - PP[1]) > .92;
-  const mag = (x, z) => vrijVan(x, z) && (!tweede || (tweede === 'rivier' ? droog(x, z) : inDeel(t, x, z) === (nu === tweede) && droog(x, z)));
+  const mag = (x, z) => vrijVan(x, z) && (hoofd === 'water' ? t.veld(x, z) > .2 : tweede === 'water' && nu === 'water' ? t.veld(x, z) > .17 : droog(x, z) && (!tweede || tweede === 'rivier' || tweede === 'water' || inDeel(t, x, z) === (nu === tweede)));
   const zoekPlek = r => { let a = R(0, 6.28); for (let i = 0; i < 14; i++, a += .45) { const x = Math.cos(a) * r, z = Math.sin(a) * r; if (mag(x, z)) return [x, z]; } return null; };
   const variant = ((t.q - t.r) % 3 + 3) % 3; // buren hebben altijd een andere variant
   if (hoofd !== 'bos' && tweede !== 'bos') t.trees = null;
@@ -122,43 +195,16 @@ function kleed(t) {
   t.op2 = !!t.deel && driehoek(t.q, t.r, t.deel); const opHier = () => nu === t.type ? op : nu === t.deel && t.op2;
   let dier = null;
   put(P.aarde, 0, 0, 0);
-  if (hoofd === 'water') {
-    put(P.water, 0, 0, 0, { c: kleur });
-    nb.forEach((b, d) => { if (b && b.type !== 'water') put(P.oever, 0, .0, 0, { ry: d * Math.PI / 3, c: b.type === 'berg' ? 0x9aa08f : 0xe9d6a0 }); });
-    const land = nb.map((b, d) => b && b.type !== 'water' ? d : -1).filter(d => d >= 0);
-    for (const d of land) if (rnd() < .6) for (let i = 0; i < 3; i++) { const u = R(-.3, .3), [ex, ez] = RAND[d], x = ex * .78 - ez * u, z = ez * .78 + ex * u; if (!bijPad(pad, x, z, .2)) put(P.riet, x, -.12, z, { ry: R(0, 6), s: R(.7, 1.1) }); }
-    if (land.length) strooi(4, .1, .55, (x, z) => put(P.lelie, x, -.085, z, { ry: R(0, 6), s: R(.7, 1.3) }), .25);
-    dier = t.super ? 'walvis' : op ? 'eend' : null;
-  } else put(P.plak, 0, 0, 0, { c: kleur });
-  if (tweede && tweede !== 'rivier') { // het tweede deel als drie wiggen bovenop
-    const nat = tweede === 'water', monding = d => nat && nb[d] && is(nb[d], 'rivier') && stroomt(nb[d]) && nb[d].rl.includes((d + 3) % 6), hoek = (d, k) => { const a = d * Math.PI / 3, c = Math.cos(a), s = Math.sin(a); return [.836 * c + k * s, -.836 * s + k * c]; };
-    for (let i = 0; i < 3; i++) put(nat ? P.wigwater : P.wig, 0, .004, 0, { ry: (t.rot + i) * Math.PI / 3, c: kl(era.tegels[tweede].kleur).offsetHSL(tint * .4, 0, tint) });
-    if (nat) {
-      for (let i = 0; i < 3; i++) { const d = (t.rot + i) % 6; if (monding(d)) { for (const u of [-.35, .35]) put(P.strook, RAND[d][0] * .95 - RAND[d][1] * u, 0, RAND[d][1] * .95 + RAND[d][0] * u, { ry: d * Math.PI / 3, sx: .07, sz: .34, c: 0xe9d6a0 }); } else if (nb[d] && !is(nb[d], 'water')) put(P.strook, RAND[d][0] * .95, 0, RAND[d][1] * .95, { ry: d * Math.PI / 3, sx: .07, sz: .96, c: 0xe9d6a0 }); }
-      // een rivier die aan de droge kant binnenkomt, stroomt door naar het meer
-      for (let i = 3; i < 6; i++) { const d = (t.rot + i) % 6; if (!monding(d)) continue;
-        const [ax, az] = RAND[d], [mx, mz] = RAND[(t.rot + 1) % 6].map(v => v * .28), dx = mx - ax, dz = mz - az, l = Math.hypot(dx, dz), ry = Math.atan2(dx, dz);
-        put(P.stroom, ax + dx / 2, .006, az + dz / 2, { ry, sx: .38, sz: l + .04, c: era.tegels.water.kleur }); for (let j = 0; j <= 8; j++) t.rv.push([ax + dx * j / 8, az + dz * j / 8]);
-        for (const k of [-.2, .2]) for (let j = 0; j < 8; j++) { const u = (j + .5) / 8, x = ax + dx * u + dz / l * k, z = az + dz * u - dx / l * k; if (!inDeel(t, x, z) && Math.hypot(x, z) < .93) put(P.strook, x, 0, z, { ry, sx: .07, sz: l / 8 + .02, c: 0xe9d6a0 }); }
-      }
-      // zandrand langs het meer, open waar de rivier binnenkomt
-      for (const [x, z] of [hoek(t.rot, .483), hoek(t.rot + 2, -.483)]) { const L = Math.hypot(x, z); for (let j = 0; j < 16; j++) { const u = (j + .5) / 16; if (t.rv.every(p => Math.hypot(p[0] - x * u, p[1] - z * u) > .2)) put(P.strook, x * u, 0, z * u, { ry: Math.atan2(x, z), sx: .08, sz: L / 16 + .015, c: 0xe9d6a0 }); } }
-      nu = 'water'; strooi(7, .3, .7, (x, z) => put(P.lelie, x, .008, z, { ry: R(0, 6), s: R(.6, 1.1) }), .2);
-      for (let i = 0; i < 4; i++) { const p = zoekPlek(R(.3, .75)); if (p && !bijPad(pad, ...p, .2)) put(P.riet, p[0], 0, p[1], { ry: R(0, 6), s: R(.6, .9) }); }
-    }
+  if (heeft_water) { put(P.water, 0, 0, 0, { c: era.tegels.water.kleur }); if (t.veld.oever || nb.some(b => !b)) t.slots.push(oeverland(t, hoofd === 'water' ? kl(0xe9c98a).clone() : kleur)); }
+  else put(P.plak, 0, 0, 0, { c: kleur });
+  if (hoofd === 'water' || tweede === 'water') {
+    nu = 'water'; const rand = (x, z) => { const f = t.veld(x, z); return f > .06 && f < .19; };
+    for (let i = 0, a = R(0, 6); i < 26; i++, a += 2.4) { const r = R(.25, .84), x = Math.cos(a) * r, z = Math.sin(a) * r, s = R(.6, .95), ry = R(0, 6); if (rand(x, z) && !bijPad(pad, x, z, .2)) put(P.riet, x, -.1, z, { ry, s }); }
+    if (t.super !== 'water') strooi(6, .1, .75, (x, z) => put(P.lelie, x, WATERPEIL + .002, z, { ry: R(0, 6), s: R(.7, 1.2) }), .25);
+    if (hoofd === 'water') dier = t.super ? 'walvis' : op ? 'eend' : null;
   }
-  if (hoofd === 'rivier' || tweede === 'rivier') {
-    const w = rivierLoop(t), eind = d => RAND[d].map(v => v * (nb[d]?.type === 'water' ? 1.22 : 1)), krul = [R(-.2, .2), R(-.2, .2)], lijnen = [];
-    if (w.length === 2) { const a = eind(w[0]), b = eind(w[1]), l = []; for (let i = 0; i <= 10; i++) { const u = i / 10, v = 1 - u, m = 2 * u * v; l.push([v * v * a[0] + m * krul[0] + u * u * b[0], v * v * a[1] + m * krul[1] + u * u * b[1]]); } lijnen.push(l); }
-    else for (const d of w) lijnen.push([[0, 0], eind(d).map(v => v * .3), eind(d).map(v => v * .65), eind(d)]);
-    t.rv = lijnen.flat();
-    for (const l of lijnen) for (let i = 0; i + 1 < l.length; i++) {
-      const [a, b] = [l[i], l[i + 1]], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz), ry = Math.atan2(dx, dz), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-      put(P.stroom, mx, .004, mz, { ry, sx: .38, sz: len + .07, c: era.tegels.water.kleur });
-      if (w.length === 2 || i) for (const k of [-1, 1]) { const ox = dz / len * .2 * k, oz = -dx / len * .2 * k; if (Math.hypot(mx + ox, mz + oz) < .93) put(P.strook, mx + ox, 0, mz + oz, { ry, sx: .07, sz: len + .03, c: 0xe9d6a0 }); }
-    }
-    if (w.length !== 2) { for (const a of [0, 1.05, 2.1]) put(P.stroom, 0, .003, 0, { ry: a, sx: .56, sz: .34, c: era.tegels.water.kleur }); for (let i = 0; i < 7; i++) { const a = i * .9 + .3; if (w.every(d => Math.hypot(Math.cos(a) * .866 - RAND[d][0], Math.sin(a) * .866 - RAND[d][1]) > .5)) put(P.kei, Math.cos(a) * .32, 0, Math.sin(a) * .32, { ry: a, s: R(.6, 1) }); } }
-  }
+  if (tweede && tweede !== 'rivier' && tweede !== 'water') for (let i = 0; i < 3; i++) put(P.wig, 0, .004, 0, { ry: (t.rot + i) * Math.PI / 3, c: kl(era.tegels[tweede].kleur).offsetHSL(tint * .4, 0, tint) }); // het tweede deel als drie wiggen bovenop
+  if (isStroom(t) && rivierLoop(t).length < 2) for (let i = 0; i < 8; i++) { const a = i * .8 + .3, r = R(.4, .5), x = Math.cos(a) * r, z = Math.sin(a) * r, s = R(.5, .9); if (Math.abs(t.veld(x, z)) < .06) put(P.kei, x, -.02, z, { ry: a, s }); } // bron
 
   if (hier('weide')) {
     if (variant === 1 && !t.gebs.length && !t.super) strooi(3, .35, .75, (x, z) => put(P.struik, x, 0, z, { ry: R(0, 6), s: R(.8, 1.3) }));
@@ -256,10 +302,10 @@ function kleed(t) {
   for (const [a, b] of pad) {
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), ry = Math.atan2(dx, dz);
     if (l < .05) continue;
-    const nat = hoofd === 'water' ? () => true : tweede === 'water' ? (x, z) => inDeel(t, x, z) || !droog(x, z) : hoofd === 'rivier' || tweede === 'rivier' ? (x, z) => t.rv.some(p => Math.hypot(p[0] - x, p[1] - z) < .24) : null;
-    if (nat) { for (let u = .06; u < l; u += .125) if (nat(a[0] + dx * u / l, a[1] + dz * u / l)) put(P.plank, a[0] + dx * u / l, hoofd === 'water' ? -.03 : .03, a[1] + dz * u / l, { ry: ry + R(-.06, .06) }); ontdek('brug'); }
+    const nat = heeft_water ? (x, z) => t.veld(x, z) > .03 : null;
+    if (nat) { for (let u = .06; u < l; u += .125) if (nat(a[0] + dx * u / l, a[1] + dz * u / l)) put(P.plank, a[0] + dx * u / l, .025, a[1] + dz * u / l, { ry: ry + R(-.06, .06) }); ontdek('brug'); }
     const verf2 = hoofd === 'berg' ? 0xb3ab97 : hoofd === 'strand' ? 0xdcbf7d : 0xdcc48f;
-    if (nat && hoofd !== 'water') { for (let u = .06; u < l; u += .12) { const x = a[0] + dx * u / l, z = a[1] + dz * u / l; if (!nat(x, z)) put(P.pad, x, .002, z, { ry, sz: .14, c: verf2 }); } }
+    if (nat) { for (let u = .06; u < l; u += .12) { const x = a[0] + dx * u / l, z = a[1] + dz * u / l; if (!nat(x, z)) put(P.pad, x, .002, z, { ry, sz: .14, c: verf2 }); } }
     else if (!nat) put(P.pad, a[0] + dx / 2, .001 + R(0, .003), a[1] + dz / 2, { ry, sz: l + .1, c: verf2 });
   }
   // Gebouwen, elk in een eigen hoek met de deur naar het midden
@@ -277,9 +323,9 @@ function kleed(t) {
     } else { put(P.steiger, x, 0, z, { ry, s }); toonBouw(g); }
   }
   if (t.super) {
-    put(P.goud, 0, hoofd === 'water' ? -.07 : .01, 0);
+    if (hoofd !== 'water' && hoofd !== 'rivier') put(P.goud, 0, .01, 0); // op water zou de ring een afscheiding lijken
     const G = SUPER[t.super];
-    if (G) { let ry = .3; if (t.super === 'rivier') { const w = rivierLoop(t), a = RAND[w[0]], b = w.length > 1 ? RAND[w[1]] : [0, 0]; ry = Math.atan2(a[0] - b[0], a[1] - b[1]); } put(G.pool, 0, 0, 0, { ry }); if (G.gloed) put(P.gloed, 0, .03, 0, { s: G.gloed }); if (G.rook) t.rook.push(G.rook); }
+    if (G) { let ry = .3, gx = 0, gz = 0; if (t.super === 'rivier') { const a = t.rv[7], b = t.rv[9]; if (a && b) { ry = Math.atan2(a[0] - b[0], a[1] - b[1]); gx = t.rv[8][0]; gz = t.rv[8][1]; } } put(G.pool, gx, 0, gz, { ry }); if (G.gloed) put(P.gloed, 0, .03, 0, { s: G.gloed }); if (G.rook) t.rook.push(G.rook); }
   }
   if (PP && t.pr.v < 2) { // een van de drie tegels tekent het project
     const G = PROJECT[t.pr.soort], y = t.pr.soort === 'water' ? -.09 : 0; put(G.pool, PP[0], y, PP[1], { ry: .2 }); put(P.gloed, PP[0], .05, PP[1], { s: G.gloed });
@@ -356,7 +402,7 @@ function legTegel(q, r, type, { anim = false, herstel = null, rot = null } = {})
   if (laden) return t;
   if (t) { kleed(t); if (anim) { t.anim = 0; animaties.add(t); } }
   for (const [a, b] of DIRS) { const n = tegels.get(sleutel(q + a, r + b)); if (n) { const bezig = animaties.has(n); kleed(n); if (bezig) animaties.add(n); } plek(q + a, r + b); }
-  for (const b of losse) if (b && b.deel === 'water') kleed(b);
+  for (const b of losse) if (b && is(b, 'water')) kleed(b);
   plek(q, r); veranderd();
   return t;
 }
@@ -480,7 +526,7 @@ function animeer(dt) {
     t.anim = Math.min(1, (t.anim ?? 1) + dt * 1.9);
     const u = t.anim, val = (1 - Math.min(1, u * 2)) ** 2 * 1.3 - Math.sin(Math.min(1, Math.max(0, u - .45) * 3) * Math.PI) * .06;
     const pop = Math.max(0, (u - .4) / .6), f = 1 + 2.4 * (pop - 1) ** 3 + 1.4 * (pop - 1) ** 2;
-    for (const s of t.slots) { const basis = s.pool === P.plak || s.pool === P.aarde || s.pool === P.water || s.pool === P.oever; zet(s, basis ? 1 : Math.max(0, f) * (s.f ?? 1), val); }
+    for (const s of t.slots) { const basis = s.pool === P.plak || s.pool === P.aarde || s.pool === P.water || s.pool.basis; zet(s, basis ? 1 : Math.max(0, f) * (s.f ?? 1), val); }
     if (u >= 1) { animaties.delete(t); kleed(t); }
   }
   for (const t of huppen) { // vrolijk hupje van tegels die samen iets vormen

@@ -31,3 +31,7 @@ Elke passende zijde geeft punten voor die soort (`telPunten` in `wereld.js`); gr
 Bij het openen kies je Eindeloos of Verhaal. De hoofdstukken staan in `missies` in `data.js`: aantal tegels, sterrendoel, extra opdracht, welke tegels je krijgt en het beginland. Sterren zijn alle punten die je in dat hoofdstuk verdient; uitgeven aan projecten kost geen sterren. Extra tegels krijg je alleen voor de eerste supertegel en het eerste project van een soort, anders raken de tegels nooit op.
 
 Bewaard in de browser: `stille-hoek-1` (eindeloos), `stille-hoek-1-missie` (lopend hoofdstuk), `stille-hoek-1-verhaal` (beste scores).
+
+## Water
+
+Rivieren, meren en halve meren vormen samen een doorlopend veld (`maakVeld` in `wereld.js`): per punt de afstand tot de oever, uit de watervlakken en stromen van de tegel en zijn buren. Buurtegels rekenen op hun grens dezelfde waarde uit, dus de oever loopt zonder naad door. `oeverland` maakt daar het land met zandrand van; het water zelf is een vlak op `WATERPEIL`.
