@@ -8,7 +8,7 @@ const TIJDPERKEN = {
     tegels: {
       weide:   { naam: 'Weide',   kleur: 0x9fcf62, loop: 1,   noot: 0, zak: 6, drie: ['konijn', 'konijnen en meer bouwplek'], vijf: 'oeroude eik' },
       bos:     { naam: 'Bos',     kleur: 0x6fae52, loop: 1.3, noot: 1, zak: 4, drie: ['hert', 'herten en meer hout'], vijf: 'boomhut' },
-      bloemen: { naam: 'Bloemen', kleur: 0xa9d56a, loop: 1.2, noot: 4, zak: 3, drie: ['korf', 'een bijenkorf'], vijf: 'regenboog' },
+      bloemen: { naam: 'Bloemen', kleur: 0xeaa3c3, loop: 1.2, noot: 4, zak: 3, drie: ['korf', 'een bijenkorf'], vijf: 'regenboog' },
       water:   { naam: 'Water',   kleur: 0x4fb9cf, loop: 5,   noot: 2, zak: 3, drie: ['eend', 'eenden'], vijf: 'walvis' },
       rivier:  { naam: 'Rivier',  kleur: 0x9fcf62, loop: 2.5, noot: 3, zak: 3, drie: ['vis', 'springende vissen'], vijf: 'stenen brug' },
       strand:  { naam: 'Strand',  kleur: 0xf0d999, loop: 1.2, noot: 5, zak: 3, drie: ['palm', 'palmbomen'], vijf: 'vuurtoren' },

@@ -147,6 +147,8 @@ const P = {
   stronk: new Pool(mk(cil(.045, .055, .07, 6, LICHTHOUT, 0, 0, 0))),
   pol: new Pool(mk(cil(0, .018, .11, 3, 0x7fb84c, 0, 0, 0, 0, 0, .25), cil(0, .018, .14, 3, 0x8cc557, .02, 0, .01), cil(0, .018, .1, 3, 0x74ad45, .03, 0, -.01, .2, 0, -.3)), MATblad, { werpt: false, klein: true }),
   bloem: new Pool(mk(cil(.008, .008, .11, 3, 0x5c9a44, 0, 0, 0), bol(.034, 0xffffff, 0, .12, 0, [1, .6, 1], 0)), MATblad, { werpt: false, klein: true }),
+  perk: new Pool(mk(...[[0, 0, .07], [.1, .03, .055], [-.09, .05, .06], [.03, -.1, .055], [-.05, -.08, .045], [.06, .11, .05]].map(([x, z, r]) => bol(r, 0xffffff, x, .035, z, [1.1, .85, 1.1], 0))), MATblad, { werpt: false }),
+  bloesem: new Pool(mk(cil(.03, .05, .34, 5, 0x7a4e3c, 0, 0, 0), bol(.21, 0xff9cc4, 0, .5, 0, [1.05, .85, 1.05]), bol(.15, 0xffc0da, .14, .43, .07), bol(.14, 0xf585b2, -.14, .45, -.05)), MATblad),
   kei: new Pool(mk(bol(.09, STEEN, 0, .03, 0, [1.2, .8, 1], 0))),
   riet: new Pool(mk(cil(.008, .01, .3, 3, 0x7ba548, 0, 0, 0), cil(.018, .018, .08, 5, HOUT, 0, .26, 0), cil(.006, .01, .24, 3, 0x8db454, .05, 0, .02, 0, 0, -.12)), MATblad, { werpt: false }),
   lelie: new Pool(mk(cil(.085, .085, .012, 7, 0x5fa758, 0, 0, 0), bol(.026, 0xffd9e8, .02, .03, 0, [1, 1, 1], 0)), MAT, { werpt: false, klein: true }),

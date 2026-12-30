@@ -208,7 +208,7 @@ function ongedaan() {
   if (s.soort === 'tegel' && (t?.gebs.length || t?.pr)) { melding('Op deze tegel wordt gewoond of gebouwd, die blijft liggen'); return; }
   wisProef(); clearTimeout(hoofdT); stapel.pop(); if (missie && s.missie) { missie.over = Math.max(0, missie.over - s.missie[0]); missie.sterren = Math.max(0, missie.sterren - s.missie[1]); toonMissie(); } $('b-terug').disabled = !stapel.length;
   if (s.soort === 'tegel') {
-    for (const k of s.supers) { const S = tegels.get(k); if (S) { S.super = null; kleed(S); } } betaal(s.gift, -1); for (const m in s.punten) punten[m] = Math.max(0, punten[m] - s.punten[m]);
+    for (const k of s.supers) { const S = tegels.get(k); if (S) { S.super = null; kleed(S); kleedOevers(S); } } betaal(s.gift, -1); for (const m in s.punten) punten[m] = Math.max(0, punten[m] - s.punten[m]);
     legTegel(s.q, s.r, null); zak.unshift(hand[2]); hand = [s.type, hand[0], hand[1]]; toonHand();
   } else if (s.soort === 'project') {
     for (const k of s.ks) { const x = tegels.get(k); if (x) x.pr = null; } for (const k of s.ks) if (tegels.has(k)) kleed(tegels.get(k)); punten[s.wat] += s.kost; toonProject();
@@ -249,9 +249,10 @@ function bouwProject(x, z) {
 function legHand(q, r, rot) {
   const h = hand[0], soorten = delen(h), T = era.tegels[soorten[0]];
   const stond = Object.fromEntries(soorten.map(s => [s, new Set(DIRS.map(([a, b]) => tegels.get(sleutel(q + a, r + b))).filter(t => t && opVoor(t, s)))]));
-  const los = maakTegel(q, r, h); if (los.deel) los.rot = rot ?? besteRot(los); const P0 = telPunten(los);
+  const los = maakTegel(q, r, h); if (los.deel) los.rot = rot ?? besteRot(los); verbindRivier(los, true); const P0 = telPunten(los);
   const t = legTegel(q, r, h, { anim: !rustig, rot: los.rot }), actie = { punten: P0.per, soort: 'tegel', k: t.k, q, r, type: h, supers: [], gift: {} }, zinnen = [];
   for (const s in P0.per) punten[s] += P0.per[s];
+  if (P0.monding) zinnen.push(`De rivier mondt uit in het water: +${P0.monding * 4} punten!`);
   if (P0.verbonden > 1) zinnen.push(`${P0.verbonden} groepen verbonden: +${P0.som} punten!`);
   hand.shift(); vulHand(); geluid.noot(T.noot);
   for (const s of soorten) {
@@ -261,7 +262,7 @@ function legHand(q, r, rot) {
       // De tegel met de meeste soortgenoten eromheen wordt de supertegel, liefst een hele en niet naast een andere.
       const punten = b => tel(b, s) - 3 * buren(b).filter(x => x?.super).length + (b === t ? .5 : 0) - (b.deel ? 4 : 0);
       const x = kan.sort((a, b) => punten(b) - punten(a))[0], bron = MATS.find(m => era.materialen[m].bron === s), gift = bron ? { [bron]: 10 } : Object.fromEntries(MATS.map(m => [m, 4]));
-      x.super = s; if (!animaties.has(x)) kleed(x); betaal(gift, 1); actie.supers.push(x.k); for (const m in gift) actie.gift[m] = (actie.gift[m] || 0) + gift[m]; hup(g); ontdek('s_' + s, true);
+      x.super = s; if (!animaties.has(x)) kleed(x); kleedOevers(x); betaal(gift, 1); actie.supers.push(x.k); for (const m in gift) actie.gift[m] = (actie.gift[m] || 0) + gift[m]; hup(g); ontdek('s_' + s, true);
       zinnen.push(`Supertegel: ${S.vijf}! Je krijgt ${Object.entries(gift).map(([m, n]) => `${n} ${m}`).join(', ')}.`);
     } else if (vers.length) { hup(vers); zinnen.push(`Driehoek van ${S.naam.toLowerCase()}: ${S.drie[1]}`); }
   }
@@ -312,7 +313,7 @@ const tegelNaam = h => delen(h).map((s, i) => i ? era.tegels[s].naam.toLowerCase
 function toonHand() {
   const [nu, straks, later] = hand, [a, b] = delen(nu), T = era.tegels[a];
   $('h-beeld').src = beelden[nu]; $('h-naam').textContent = tegelNaam(nu);
-  $('h-drie').textContent = b ? `Telt als ${a} en ${b}` : `Driehoek: ${T.drie[1]}`; $('h-vijf').textContent = b ? (b === 'rivier' ? 'Sluit zelf aan op rivieren' : 'Draaien kan bij het passen') : `Vijf samen: ${T.vijf}`;
+  $('h-drie').textContent = b ? `Telt als ${a} en ${b}` : `Driehoek: ${T.drie[1]}`; $('h-vijf').textContent = b ? (b === 'rivier' ? 'Sluit aan op rivieren en water' : 'Draaien kan bij het passen') : `Vijf samen: ${T.vijf}`;
   const over = missie ? missie.over : 99; $('h-straks').hidden = over < 2; $('h-later').hidden = over < 3; $('h-beeld').style.opacity = over ? 1 : .25;
   if (!over) { $('h-naam').textContent = 'Geen tegels meer'; $('h-drie').textContent = 'Een nieuw soort project geeft er 3'; $('h-vijf').textContent = 'of neem een zet terug'; }
   $('h-straks').src = beelden[straks]; $('h-straks').alt = tegelNaam(straks); $('h-later').src = beelden[later]; $('h-later').alt = tegelNaam(later); toonKansen(); toonProject(); veranderd();
