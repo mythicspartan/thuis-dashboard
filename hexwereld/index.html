@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Stille hoek</title>
+<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands. Je legt eindeloos weides, bossen, water, akkers en bergen aan, terwijl kleine bewoners bomen kappen, steen hakken en huisjes bouwen. Low-poly wereld met dag en nacht, dieren en een boekje met ontdekkingen. Relaxed hexagon tile builder, cozy village game, in de geest van Dorfromantik.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<canvas id="doek" aria-label="De wereld. Sleep om te bewegen, tik om te bouwen." tabindex="0"></canvas>
+<div id="laadt"><h1>Stille hoek</h1><p>De wereld wordt wakker</p></div>
+
+<header>
+  <h1>Stille hoek</h1>
+  <ul id="voorraad" aria-label="Voorraad"></ul>
+</header>
+<nav aria-label="Spelopties">
+  <button id="b-tijd" type="button"></button>
+  <button id="b-geluid" type="button"></button>
+  <button id="b-boek" type="button" aria-label="Ontdekkingen" title="Ontdekkingen"></button>
+  <button id="b-menu" type="button" aria-label="Menu" title="Menu"></button>
+</nav>
+<div id="zicht">
+  <button id="b-links" type="button" aria-label="Draai naar links" title="Draai naar links (Q)"></button>
+  <button id="b-rechts" type="button" aria-label="Draai naar rechts" title="Draai naar rechts (E)"></button>
+  <button id="b-thuis" type="button" aria-label="Terug naar het kamp" title="Terug naar het kamp (H)"></button>
+</div>
+<p id="melding" role="status"></p>
+
+<section id="lade" aria-label="Bouwen">
+  <div id="standen">
+    <button type="button" data-stand="natuur">Natuur</button>
+    <button type="button" data-stand="bouwen">Bouwen</button>
+    <button type="button" data-stand="weg">Weghalen</button>
+    <button type="button" id="b-terug" aria-label="Ongedaan maken" title="Ongedaan maken (Ctrl+Z)"></button>
+  </div>
+  <div id="p-natuur"></div>
+  <div id="p-bouwen" hidden>
+    <div id="mats" role="group" aria-label="Combineer materialen"></div>
+    <img id="r-beeld" alt="" width="84" height="84">
+    <div id="r-tekst"><strong></strong><span></span><p></p></div>
+  </div>
+  <p id="p-weg" hidden>Tik op een gebouw of tegel om die weg te halen. Materiaal van een gebouw krijg je terug.</p>
+</section>
+
+<dialog id="d-boek"><h2 tabindex="-1" autofocus>Ontdekkingen</h2><p id="boek-stand"></p><ul id="boek"></ul><button type="button" class="dicht">Sluiten</button></dialog>
+<dialog id="d-menu"><h2 tabindex="-1" autofocus>Menu</h2>
+  <label class="keuze"><input type="checkbox" id="i-zelf" checked> <span>Bewoners kiezen zelf ook bouwplekken</span></label>
+  <h3>Je wereld</h3>
+  <p>Je wereld wordt vanzelf bewaard in deze browser. Met een code neem je hem mee naar een ander apparaat.</p>
+  <div class="rij"><button type="button" id="b-kopie">Kopieer code</button></div>
+  <label for="i-code">Code van een andere wereld</label>
+  <textarea id="i-code" rows="2" spellcheck="false"></textarea>
+  <div class="rij"><button type="button" id="b-open">Open deze wereld</button><button type="button" id="b-nieuw">Nieuwe wereld</button></div>
+  <p id="menu-stand" role="status"></p>
+  <h3>Besturing</h3>
+  <p>Sleep om te bewegen, knijp of scroll om te zoomen. Draai met twee vingers, de rechtermuisknop of Q en E.</p>
+  <button type="button" class="dicht">Sluiten</button></dialog>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/modellen.js"></script>
+<script src="js/wereld.js"></script>
+<script src="js/bewoners.js"></script>
+<script src="js/spel.js"></script>
+</body>
+</html>

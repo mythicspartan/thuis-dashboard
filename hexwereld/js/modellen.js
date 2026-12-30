@@ -1,0 +1,210 @@
+// Low-poly vormen en de instanced pools waarin ze getekend worden.
+const kl = h => new THREE.Color(h);
+const deel = (g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = [1, 1, 1]) => ({ g, c,
+  m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(...s)) });
+const box = (w, h, d, c, x, y, z, rx, ry, rz) => deel(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), c, x, y, z, rx, ry, rz);
+const cil = (a, b, h, n, c, x, y, z, rx, ry, rz) => deel(new THREE.CylinderGeometry(a, b, h, n).translate(0, h / 2, 0), c, x, y, z, rx, ry, rz);
+const bol = (r, c, x, y, z, s, d = 1) => deel(new THREE.IcosahedronGeometry(r, d), c, x, y, z, 0, 0, 0, s);
+function dak(w, h, d, c, x, y, z, ry) {
+  const v = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [0, h]].map(p => new THREE.Vector2(...p)));
+  return deel(new THREE.ExtrudeGeometry(v, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2), c, x, y, z, 0, ry);
+}
+// Voegt delen samen tot een geometrie met vlakke normalen en kleur per vlak.
+function mk(...delen) {
+  const pos = [], col = [];
+  for (const { g, c, m } of delen) {
+    const n = (g.index ? g.toNonIndexed() : g).applyMatrix4(m), p = n.attributes.position, k = kl(c);
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(k.r, k.g, k.b); }
+  }
+  const u = new THREE.BufferGeometry();
+  u.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  u.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  u.computeVertexNormals();
+  return u;
+}
+
+const tijdU = { value: 0 };
+const MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+const MATblad = new THREE.MeshLambertMaterial({ vertexColors: true });
+MATblad.onBeforeCompile = s => {
+  s.uniforms.uT = tijdU;
+  s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+    float zw = sin(uT * 1.3 + instanceMatrix[3].x * .9 + instanceMatrix[3].z * .6);
+    transformed.x += zw * .035 * position.y * position.y;
+    #endif`);
+};
+const MATwater = new THREE.MeshLambertMaterial({ vertexColors: true });
+MATwater.onBeforeCompile = s => {
+  s.uniforms.uT = tijdU;
+  s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+    vW = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;
+    #endif`);
+  s.fragmentShader = 'varying vec3 vW; uniform float uT;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float g1 = sin(vW.x * 2.6 + uT * .5 + sin(vW.z * 1.7)) * sin(vW.z * 5.2 - uT * .6 + sin(vW.x * 2.1) * 1.4);
+    diffuseColor.rgb += smoothstep(.72, .8, g1) * .16;`);
+};
+const MATraam = new THREE.MeshBasicMaterial({ color: 0x3d5a63 });
+const MATring = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .34, depthWrite: false });
+const MATrook = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false });
+const MATwolk = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .5 });
+const MATgloed = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,190,90,.9)'); g.addColorStop(1, 'rgba(255,150,60,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+})();
+
+const scene = new THREE.Scene();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+// Een pool bewaart alle exemplaren in M (standen) en C (kleuren). Alleen wat binnen
+// zicht ligt gaat naar de grafische kaart, zodat een eindeloze wereld licht blijft.
+class Pool {
+  constructor(geo, mat = MAT, { werpt = true, vangt = true, orde = 0, klein = false } = {}) {
+    this.geo = geo; this.mat = mat; this.o = { werpt, vangt, orde }; this.klein = klein; this.vrij = []; this.n = 0; this.vuil = true;
+    this.M = new Float32Array(0); this.C = new Float32Array(0); this.maak(64); Pool.alle.push(this);
+  }
+  maak(cap) {
+    if (this.mesh) { scene.remove(this.mesh); this.mesh.dispose(); }
+    const M = new Float32Array(cap * 16), C = new Float32Array(cap * 3); M.set(this.M); C.set(this.C); this.M = M; this.C = C;
+    const m = this.mesh = new THREE.InstancedMesh(this.geo, this.mat, cap);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    m.count = 0; m.frustumCulled = false; m.castShadow = this.o.werpt; m.receiveShadow = this.o.vangt; m.renderOrder = this.o.orde;
+    this.cap = cap; this.vuil = true; scene.add(m);
+  }
+  nieuw() { if (this.vrij.length) return this.vrij.pop(); if (this.n >= this.cap) this.maak(this.cap * 2); return this.n++; }
+  weg(id) { this.M.fill(0, id * 16, id * 16 + 16); this.vuil = true; this.vrij.push(id); }
+  vul(x, z, r) {
+    const { M, C, mesh } = this, A = mesh.instanceMatrix.array, K = mesh.instanceColor.array, rr = r * r; let u = 0;
+    for (let i = 0, o = 0; i < this.n; i++, o += 16) {
+      if (!M[o + 15]) continue;
+      const dx = M[o + 12] - x, dz = M[o + 14] - z; if (dx * dx + dz * dz > rr) continue;
+      for (let j = 0, p = u * 16; j < 16; j++) A[p + j] = M[o + j];
+      K[u * 3] = C[i * 3]; K[u * 3 + 1] = C[i * 3 + 1]; K[u * 3 + 2] = C[i * 3 + 2]; u++;
+    }
+    mesh.count = u; this.vuil = false;
+    for (const [a, l] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, u * l); a.needsUpdate = true; }
+  }
+}
+Pool.alle = [];
+const beeldveld = { x: 0, z: 0, r: 0 };
+function vulPools(x, z, afstand) {
+  const r = afstand * 1.25 + 6, v = beeldveld, ver = Math.hypot(x - v.x, z - v.z) > 1.5 || Math.abs(r - v.r) > 1;
+  if (ver) { v.x = x; v.z = z; v.r = r; }
+  // Grassprietjes en bloemen vallen op grote afstand niet meer op.
+  for (const p of Pool.alle) if (ver || p.vuil) p.vul(v.x, v.z, p.klein ? Math.min(v.r, 26) : v.r);
+}
+// Een slot is een geplaatst onderdeel; zet() werkt de stand bij (f = groeifactor, dy = hoogteverschuiving).
+function zet(s, f = 1, dy = 0) {
+  _m.compose(_p.set(s.x, s.y + dy, s.z), _q.setFromEuler(_e.set(s.rx || 0, s.ry || 0, 0)), _s.set((s.sx ?? s.s ?? 1) * f, (s.sy ?? s.s ?? 1) * f, (s.sz ?? s.s ?? 1) * f));
+  _m.toArray(s.pool.M, s.id * 16); s.pool.vuil = true;
+}
+function plaats(pool, x, y, z, o = {}) {
+  const s = { pool, id: pool.nieuw(), x, y, z, ...o };
+  zet(s); verf(s, o.c ?? 0xffffff);
+  return s;
+}
+const _c = new THREE.Color();
+function verf(s, c) { (c.isColor ? c : _c.set(c)).toArray(s.pool.C, s.id * 3); s.pool.vuil = true; }
+
+const hx = (a, b, h, c, y) => cil(a, b, h, 6, c, 0, y, 0);
+function oever() { // trapezium langs een rand (richting +x), sluit in verstek aan op de buurrand
+  const a = .866, b = .72, h = .17, f = b / a / 2, P = [[a, -.5], [a, .5], [b, f], [b, -f]];
+  const v = new THREE.Shape(P.map(p => new THREE.Vector2(p[0], -p[1])));
+  return mk(deel(new THREE.ExtrudeGeometry(v, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2), 0xffffff, 0, -h, 0));
+}
+function bergtop(sneeuw) {
+  const g = new THREE.ConeGeometry(1, 1, 8, 4).translate(0, .5, 0).toNonIndexed(), p = g.attributes.position, k = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = Math.sin(x * 12.3 + y * 31.1 + z * 7.7);
+    if (y > .01 && y < .99) p.setXYZ(i, x * (1 + h * .2), y + h * .05, z * (1 - h * .17));
+  }
+  for (let i = 0; i < p.count; i += 3) {
+    const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
+    const c = kl(y > .56 && sneeuw ? 0xffffff : y > .3 ? 0xa7a9a2 : y > .12 ? 0x8f968a : 0x86a067);
+    for (let j = 0; j < 3; j++) k.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(k, 3)); g.deleteAttribute('uv'); g.computeVertexNormals();
+  return g;
+}
+const HOUT = 0x8a5a3b, LICHTHOUT = 0xc28f5c, MUUR = 0xf6ead2, STEEN = 0xa9aca6, STRO = 0xe3bd62, ROOD = 0xd4573f;
+const halm = [[-.05, -.04], [.05, -.02], [0, .05], [-.06, .05], [.07, .06]];
+
+const P = {
+  plak: new Pool(mk(hx(.965, 1, .03, 0xffffff, -.03), hx(1, 1, .13, 0xf0f0f0, -.16)), MAT, { werpt: false }),
+  aarde: new Pool(mk(hx(1, .84, .42, 0xa87850, -.58), hx(.84, .3, .5, 0x8d6748, -1.08)), MAT, { werpt: false, vangt: false }),
+  water: new Pool(mk(hx(1, 1, .09, 0xffffff, -.17)), MATwater, { werpt: false }),
+  oever: new Pool(oever(), MAT, { werpt: false }),
+  den: new Pool(mk(cil(.035, .05, .22, 5, HOUT, 0, 0, 0), cil(0, .25, .36, 7, 0x3f8a55, 0, .16, 0), cil(0, .2, .32, 7, 0x4c9a5e, 0, .36, 0), cil(0, .14, .28, 7, 0x5daa69, 0, .56, 0)), MATblad),
+  eik: new Pool(mk(cil(.035, .055, .32, 5, HOUT, 0, 0, 0), bol(.22, 0x6cb04f, 0, .5, 0, [1, .95, 1]), bol(.15, 0x7fc15b, .13, .42, .08), bol(.14, 0x5ea348, -.13, .44, -.04)), MATblad),
+  berk: new Pool(mk(cil(.022, .032, .42, 5, 0xf1eee4, 0, 0, 0), bol(.16, 0xb5cf58, 0, .56, 0, [1, 1.35, 1])), MATblad),
+  stronk: new Pool(mk(cil(.045, .055, .07, 6, LICHTHOUT, 0, 0, 0))),
+  pol: new Pool(mk(cil(0, .018, .11, 3, 0x7fb84c, 0, 0, 0, 0, 0, .25), cil(0, .018, .14, 3, 0x8cc557, .02, 0, .01), cil(0, .018, .1, 3, 0x74ad45, .03, 0, -.01, .2, 0, -.3)), MATblad, { werpt: false, klein: true }),
+  bloem: new Pool(mk(cil(.008, .008, .11, 3, 0x5c9a44, 0, 0, 0), bol(.034, 0xffffff, 0, .12, 0, [1, .6, 1], 0)), MATblad, { werpt: false, klein: true }),
+  kei: new Pool(mk(bol(.09, STEEN, 0, .03, 0, [1.2, .8, 1], 0))),
+  riet: new Pool(mk(cil(.008, .01, .3, 3, 0x7ba548, 0, 0, 0), cil(.018, .018, .08, 5, HOUT, 0, .26, 0), cil(.006, .01, .24, 3, 0x8db454, .05, 0, .02, 0, 0, -.12)), MATblad, { werpt: false }),
+  lelie: new Pool(mk(cil(.085, .085, .012, 7, 0x5fa758, 0, 0, 0), bol(.026, 0xffd9e8, .02, .03, 0, [1, 1, 1], 0)), MAT, { werpt: false, klein: true }),
+  voor: new Pool(mk(box(1, .035, .13, 0xffffff, 0, 0, 0)), MAT, { werpt: false }),
+  graan: new Pool(mk(...halm.flatMap(([x, z]) => [cil(.008, .01, .2, 3, 0xffffff, x, 0, z), cil(.004, .022, .1, 4, 0xffffff, x, .18, z)])), MATblad, { werpt: false }),
+  top: new Pool(bergtop(false)), sneeuwtop: new Pool(bergtop(true)),
+  val: new Pool(mk(box(1, .05, 1, 0xd9f5f7, 0, 0, 0)), MATwater, { werpt: false }),
+  korf: new Pool(mk(cil(.012, .012, .14, 4, HOUT, -.06, 0, 0), cil(.012, .012, .14, 4, HOUT, .06, 0, 0), bol(.12, STRO, 0, .23, 0, [1, 1.1, 1]), bol(.028, 0x4a3524, 0, .2, .11))),
+  pad: new Pool(mk(box(.13, .012, 1, 0xffffff, 0, 0, 0)), MAT, { werpt: false }),
+  plank: new Pool(mk(box(.26, .03, .1, LICHTHOUT, 0, 0, 0))),
+  steiger: new Pool(mk(...[[-.4, -.5], [.4, -.5], [-.4, .15], [.4, .15]].map(([x, z]) => cil(.016, .016, .62, 4, LICHTHOUT, x, 0, z)), box(.84, .025, .025, LICHTHOUT, 0, .42, .15), box(.84, .025, .025, LICHTHOUT, 0, .42, -.5), box(.3, .05, .1, HOUT, .5, 0, .35))),
+  ring: new Pool(new THREE.RingGeometry(.84, .9, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2), MATring, { werpt: false, vangt: false }),
+  gloed: new Pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), MATgloed, { werpt: false, vangt: false, orde: 2 }),
+  rook: new Pool(new THREE.IcosahedronGeometry(.07, 1), MATrook, { werpt: false, vangt: false }),
+  wolk: new Pool(mk(bol(1, 0xffffff, 0, 0, 0, [1.7, .5, 1]), bol(.8, 0xffffff, 1.2, -.05, .3, [1.3, .45, 1]), bol(.8, 0xffffff, -1.2, -.05, -.1, [1.3, .4, 1])), MATwolk, { werpt: false, vangt: false }),
+};
+
+// Gebouwen staan achter op de tegel (z ~ -0.18), met de deur naar +z.
+// ramen: [x, y, z, breedte, hoogte, draaiing]; rook: schoorsteenpunt; gloed: lichtvlek in de nacht
+const GEBOUW = {
+  kamp: { delen: [dak(.56, .46, .5, 0xe9d7ae, -.24, 0, -.24, .35), dak(.2, .3, .012, 0x6f4d38, -.15, 0, .008, .35),
+      box(.34, .09, .1, HOUT, .38, 0, -.3), box(.34, .09, .1, LICHTHOUT, .38, .09, -.3),
+      ...[0, 1, 2, 3, 4, 5].map(i => bol(.045, STEEN, .28 + Math.cos(i * 1.05) * .13, .02, .12 + Math.sin(i * 1.05) * .13, [1, .8, 1], 0)),
+      cil(.02, .02, .18, 4, HOUT, .2, .02, .12, 0, 0, -1.3), cil(.02, .02, .18, 4, HOUT, .28, .02, .2, -1.3)],
+    ramen: [], rook: [.28, .2, .12], vuur: [.28, .03, .12], gloed: [.28, .12, 1.7], bewoners: 2 },
+  hut: { delen: [box(.52, .3, .44, 0xb98455, 0, 0, -.18), box(.54, .04, .46, 0x9a6a43, 0, .1, -.18), box(.54, .04, .46, 0x9a6a43, 0, .22, -.18),
+      dak(.7, .32, .58, STRO, 0, .29, -.18), box(.12, .2, .02, 0x6d4630, -.08, 0, .045), box(.09, .24, .09, STEEN, .17, .38, -.3)],
+    ramen: [[.12, .13, .05, .1, .1, 0], [.265, .12, -.18, .12, .1, 1]], rook: [.17, .66, -.3], gloed: [0, .15, 1.5] },
+  huis: { delen: [box(.66, .12, .48, STEEN, 0, 0, -.2), box(.64, .34, .46, MUUR, 0, .12, -.2), box(.04, .34, .02, HOUT, -.3, .12, .035), box(.04, .34, .02, HOUT, .3, .12, .035), box(.64, .035, .02, HOUT, 0, .43, .035),
+      dak(.6, .36, .76, ROOD, 0, .45, -.2, Math.PI / 2), box(.13, .24, .02, 0x3f6f78, 0, .02, .045), box(.16, .05, .1, STEEN, 0, 0, .09), box(.1, .3, .1, STEEN, -.2, .62, -.28)],
+    ramen: [[-.19, .24, .035, .11, .13, 0], [.19, .24, .035, .11, .13, 0], [.325, .24, -.2, .13, .13, 1]], rook: [-.2, .96, -.28], gloed: [0, .15, 1.8] },
+  boerderij: { delen: [box(.6, .32, .5, 0xc9513d, .02, 0, -.2), box(.02, .32, .52, MUUR, -.28, 0, -.2), box(.02, .32, .52, MUUR, .32, 0, -.2),
+      dak(.72, .3, .6, 0x6b5a55, .02, .32, -.2), box(.24, .24, .02, MUUR, .02, 0, .055), box(.02, .3, .024, 0xc9513d, .02, .01, .058, 0, 0, .75), box(.02, .3, .024, 0xc9513d, .12, 0, .056, 0, 0, -.0),
+      cil(.09, .09, .12, 8, STRO, -.42, .09, .06, Math.PI / 2), cil(.09, .09, .12, 8, STRO, -.42, .09, -.12, Math.PI / 2), cil(.1, .1, .5, 8, 0xd9dcd2, .46, 0, -.38), cil(0, .12, .12, 8, 0x6b5a55, .46, .5, -.38)],
+    ramen: [[.02, .4, .105, .1, .1, 0]], gloed: [0, .15, 1.5] },
+  put: { delen: [cil(.18, .2, .18, 9, STEEN, 0, 0, -.12), cil(.13, .13, .01, 9, 0x4fb9cf, 0, .178, -.12), cil(.016, .016, .44, 4, HOUT, -.17, 0, -.12), cil(.016, .016, .44, 4, HOUT, .17, 0, -.12), dak(.3, .15, .5, ROOD, 0, .42, -.12, Math.PI / 2), cil(.014, .014, .34, 4, LICHTHOUT, .17, .36, -.12, 0, 0, Math.PI / 2), cil(.035, .03, .06, 6, HOUT, .02, .24, -.12)], ramen: [] },
+  hooiberg: { delen: [cil(.2, .26, .26, 9, STRO, -.12, 0, -.2), cil(0, .25, .24, 9, 0xd3a94c, -.12, .24, -.2), cil(.012, .012, .62, 4, HOUT, -.12, 0, -.2), cil(.1, .1, .16, 9, STRO, .28, .1, -.06, 0, .4, Math.PI / 2), box(.5, .03, .03, LICHTHOUT, .22, .12, -.48), cil(.018, .018, .18, 4, LICHTHOUT, 0, 0, -.47), cil(.018, .018, .18, 4, LICHTHOUT, .44, 0, -.47)], ramen: [] },
+  oven: { delen: [box(.5, .14, .4, STEEN, 0, 0, -.18), bol(.22, 0xd98e63, 0, .14, -.18, [1, .95, .85]), box(.1, .3, .1, 0xb8704a, .06, .24, -.26), box(.36, .03, .16, LICHTHOUT, -.1, .16, .2), cil(.015, .015, .17, 4, HOUT, -.25, 0, .2), cil(.015, .015, .17, 4, HOUT, .05, 0, .2), bol(.04, 0xc98644, -.18, .21, .2, [1.4, .8, 1]), bol(.04, 0xc98644, -.05, .21, .21, [1.4, .8, 1])], ramen: [[0, .15, .015, .13, .1, 0]], rook: [.06, .58, -.26], gloed: [0, .2, 1.2] },
+  molen: { delen: [cil(.27, .31, .16, 8, STEEN, 0, 0, -.22), cil(.18, .27, .6, 8, MUUR, 0, .16, -.22), cil(.03, .23, .24, 8, 0x4a6d73, 0, .76, -.22), box(.13, .22, .04, 0x6d4630, 0, 0, .06), cil(.025, .025, .22, 5, HOUT, 0, .8, -.12, Math.PI / 2)], ramen: [[0, .42, .0, .09, .11, 0]], wieken: [0, .8, .11], gloed: [0, .15, 1.4] },
+};
+for (const g of Object.values(GEBOUW)) {
+  g.pool = new Pool(mk(...g.delen));
+  if (g.ramen.length) g.raam = new Pool(mk(...g.ramen.map(([x, y, z, w, h, zij]) => box(zij ? .02 : w, h, zij ? w : .02, 0xffffff, x, y, z))), MATraam, { werpt: false, vangt: false });
+}
+const GEOwiek = mk(...[0, 1, 2, 3].flatMap(i => { const a = i * Math.PI / 2; return [box(.025, .5, .02, HOUT, 0, 0, 0, 0, 0, a), box(.1, .36, .01, 0xfff8e6, -Math.sin(a) * .13 + Math.cos(a) * .055, Math.cos(a) * .13 + Math.sin(a) * .055, .012, 0, 0, a)]; }));
+const GEOvuur = mk(cil(0, .06, .2, 5, 0xff9b3d, 0, 0, 0), cil(0, .035, .13, 5, 0xffe27a, .02, .01, .03));
+
+const poot = (x, z, h, c, d = .012) => cil(d, d, h, 4, c, x, 0, z);
+const DIER = {
+  hert: mk(bol(.09, 0xb4774a, 0, .22, 0, [.75, .8, 1.35]), cil(.028, .04, .15, 5, 0xb4774a, 0, .24, .09, .5), bol(.042, 0xb4774a, 0, .4, .18, [.8, .8, 1.3]), poot(-.04, .07, .2, 0x8e5b39), poot(.04, .07, .2, 0x8e5b39), poot(-.04, -.08, .2, 0x8e5b39), poot(.04, -.08, .2, 0x8e5b39), bol(.025, 0xffffff, 0, .25, -.125), cil(.004, .008, .13, 3, 0xe8d3ae, -.02, .43, .15, -.2, 0, .45), cil(.004, .008, .13, 3, 0xe8d3ae, .02, .43, .15, -.2, 0, -.45), cil(.003, .006, .06, 3, 0xe8d3ae, -.05, .49, .14, .5), cil(.003, .006, .06, 3, 0xe8d3ae, .05, .49, .14, .5)),
+  eend: mk(bol(.065, 0xf4efe2, 0, .02, 0, [.8, .65, 1.3]), bol(.036, 0x2f7d5d, 0, .1, .07), cil(.004, .016, .035, 4, 0xf0a63a, 0, .095, .1, Math.PI / 2), cil(0, .03, .06, 4, 0xd9cfb8, 0, .03, -.07, -1.1)),
+  schaap: mk(bol(.1, 0xfffaf0, 0, .15, 0, [.85, .8, 1.15]), bol(.045, 0x4a4340, 0, .18, .12, [.8, 1, 1.1]), bol(.035, 0xfffaf0, 0, .22, .1), poot(-.045, .06, .1, 0x4a4340), poot(.045, .06, .1, 0x4a4340), poot(-.045, -.06, .1, 0x4a4340), poot(.045, -.06, .1, 0x4a4340)),
+  vlinder: mk(box(.05, .004, .05, 0xffffff, -.028, 0, 0, 0, .3, .5), box(.05, .004, .05, 0xffffff, .028, 0, 0, 0, -.3, -.5), box(.008, .01, .06, 0x4a3524, 0, 0, 0)),
+  vogel: mk(box(.16, .008, .05, 0xffffff, -.075, 0, 0, 0, .3, -.3), box(.16, .008, .05, 0xffffff, .075, 0, 0, 0, -.3, .3), bol(.03, 0xffffff, 0, 0, 0, [.8, .7, 2])),
+};
+const KLEDING = [0xe2694a, 0x3f86a8, 0xe8b13c, 0x7d5ba6, 0x4b9c78, 0xd6607f];
+const HUID = [0xf3cfa9, 0xd9a273, 0x9b6a46, 0xf0c090];
+const GEOmens = KLEDING.map((k, i) => mk(cil(.042, .085, .17, 7, k, 0, .05, 0), poot(-.03, 0, .06, 0x4a3524, .02), poot(.03, 0, .06, 0x4a3524, .02), bol(.06, HUID[i % 4], 0, .275, 0),
+  ...(i % 2 ? [cil(.1, .1, .012, 8, STRO, 0, .305, 0), cil(.04, .058, .05, 8, STRO, 0, .315, 0)] : [cil(0, .066, .11, 7, kl(k).offsetHSL(0, 0, -.12).getHex(), 0, .29, -.012)])));
+const GEOdraag = {
+  hout: mk(cil(.035, .035, .28, 6, LICHTHOUT, .14, .26, .06, 0, 0, Math.PI / 2), cil(.03, .03, .24, 6, HOUT, .12, .3, .03, 0, 0, Math.PI / 2)),
+  steen: mk(bol(.065, STEEN, 0, .19, .11, [1.2, .9, 1], 0)),
+  graan: mk(cil(.05, .03, .2, 6, STRO, .05, .14, .11, 0, 0, .5), cil(.075, .04, .06, 6, 0xf0cf73, -.045, .31, .11, 0, 0, .5)),
+};
+const GEOgereedschap = mk(cil(.01, .01, .19, 4, HOUT, 0, 0, 0), box(.03, .05, .1, 0x7f8a8f, 0, .15, .02));
