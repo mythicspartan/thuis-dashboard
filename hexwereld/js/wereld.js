@@ -507,9 +507,9 @@ function pasToe(t, e) {
   if (Array.isArray(e.P) && is(t, e.P[0]) && HOEK[e.P[1]]) zetProject(t, e.P[0], e.P[1], e.P[2] === 1 ? 1 : 0);
   if (e.S) t.super = is(t, e.S) ? e.S : t.type;
   // Oudere werelden hadden een gebouw per tegel (e.h), nu meerdere (e.H).
-  for (const [id, p, klaar, inn] of Array.isArray(e.H) ? e.H.filter(Array.isArray) : Array.isArray(e.h) ? [[e.h[0], 0, e.h[1], e.h[2]]] : []) {
+  for (const [id, p, klaar, inn, van] of Array.isArray(e.H) ? e.H.filter(Array.isArray) : Array.isArray(e.h) ? [[e.h[0], 0, e.h[1], e.h[2]]] : []) {
     if (!Object.hasOwn(GEBOUW, id) || !HOEK[p] || t.gebs.some(g => g.p === p)) continue;
-    const g = maakGeb(id, p, id === 'kamp' || !!klaar); for (const m in g.in) g.in[m] = getal(inn?.[m], 0, era.recepten[id].kost[m]); t.gebs.push(g);
+    const g = maakGeb(id, p, id === 'kamp' || !!klaar); for (const m in g.in) g.in[m] = getal(inn?.[m], 0, era.recepten[id].kost[m]); if (van) g.van = van; t.gebs.push(g);
   }
   if (Array.isArray(e.s)) t.spoor = t.spoor.map((_, i) => getal(e.s[i], 0, 40));
 }

@@ -97,18 +97,19 @@ class Bewoner {
     voorraad[m] -= n; g.onderweg[m] = (g.onderweg[m] || 0) + n; toonVoorraad();
     this.terug = () => { g.onderweg[m] -= n; voorraad[m] += n; toonVoorraad(); };
     this.rij = [{ ga: huis, bij: this.deur() }, { fn: () => { this.draag(m); } }, { ga: t.k, bij },
-      { fn: () => { if (!kan()) return false; this.terug = null; this.draag(null); g.onderweg[m] -= n; g.in[m] += n; toonBouw(g); veranderd(); } },
+      { fn: () => { if (!kan()) return false; this.terug = null; this.draag(null); g.onderweg[m] -= n; g.in[m] += n; toonBouw(g); if (samen) samenGeb(t, g.p); veranderd(); } },
       { doe: 1.8, werk: 1, klank: 'hamer', kijk }];
     return true;
   }
   taak(g) {
+    if (samen && g.van !== samen.id) return null; // ieders bewoners bouwen aan zijn eigen plannen
     const k = era.recepten[g.id].kost;
     for (const m in k) if (g.in[m] + (g.onderweg[m] || 0) < k[m] && voorraad[m] > 0) return m;
     return !g.bezet && Object.keys(k).every(m => g.in[m] >= k[m]) ? 'afmaken' : null;
   }
   oogst() {
     const nodig = Object.fromEntries(MATS.map(m => [m, -voorraad[m]]));
-    for (const k of bouwplaatsen) for (const g of tegels.get(k)?.gebs || []) if (!g.af) for (const [m, v] of Object.entries(era.recepten[g.id].kost)) nodig[m] += v - g.in[m] - (g.onderweg[m] || 0) + 20;
+    for (const k of bouwplaatsen) for (const g of tegels.get(k)?.gebs || []) if (!g.af && !(samen && g.van !== samen.id)) for (const [m, v] of Object.entries(era.recepten[g.id].kost)) nodig[m] += v - g.in[m] - (g.onderweg[m] || 0) + 20;
     for (const m of MATS.slice().sort((a, b) => nodig[b] - nodig[a] + (Math.random() - .5) * 6)) {
       if (voorraad[m] >= 40 && nodig[m] < 0) continue;
       const M = era.materialen[m], pad = zoek(this.hier, t => is(t, M.bron) && (m !== 'hout' || t.trees?.some(b => b.g >= 1 && !b.bezet)) && (m !== 'graan' || (t.halmen?.length && t.groei >= 1 && !t.bezet)));
@@ -149,7 +150,7 @@ function slijt(k, d) {
   if (a.spoor[d] === SPOOR || b.spoor[e] === SPOOR) { if (!animaties.has(a)) kleed(a); if (!animaties.has(b)) kleed(b); }
 }
 function maakAf(t, g) {
-  g.af = true; g.bezet = false; kleed(t);
+  g.af = true; g.bezet = false; kleed(t); if (samen) samenGeb(t, g.p);
   // Buren in de omtrek kunnen er iets bij krijgen, zoals schapen bij een hooiberg.
   if (g.id === 'hooiberg') tegelsDichtbij(t, 2, b => { if (b !== t && !animaties.has(b)) kleed(b); });
   geluid.klaar(); ontdek(g.id) || melding(`${era.recepten[g.id].naam} is klaar`);

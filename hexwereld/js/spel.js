@@ -153,7 +153,7 @@ const doelen = () => { const M = missieInfo(), alle = [...tegels.values()], x = 
     ...(x.project ? [{ tekst: `Project ${era.projecten[x.project][0][0].toLowerCase()}`, ok: n(x.project) > 0 }] : []),
     ...(x.projecten ? [{ tekst: `${x.projecten} projecten`, stand: `${Math.min(n(), x.projecten)} van ${x.projecten} projecten`, ok: n() >= x.projecten }] : [])]; };
 function toonMissie() {
-  const M = missieInfo(); $('titel').textContent = M ? M.naam : 'Stille hoek'; $('missie').hidden = !M; $('menu-wereld').hidden = !!M; $('menu-missie').hidden = !M; if (!M) return;
+  const M = missieInfo(); $('titel').textContent = M ? M.naam : samen ? 'Samen' : 'Stille hoek'; $('missie').hidden = !M; $('menu-wereld').hidden = !!M || !!samen; toonSpelers(); $('menu-missie').hidden = !M; if (!M) return;
   $('m-sterren').textContent = `${missie.sterren}/${M.sterren}`; $('m-tegels').textContent = missie.over; $('m-balk').style.width = Math.min(100, missie.sterren / M.sterren * 100) + '%';
   $('m-extra').innerHTML = doelen().slice(1).map(d => `<li class="${d.ok ? 'ja' : ''}">${ic(d.ok ? 'ja' : 'ster')}${d.stand || d.tekst}</li>`).join('');
 }
@@ -184,28 +184,30 @@ function toonHoofdstuk(soort, id = missie.id) {
 function lees(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
 const geldigeMissie = m => m && era.missies.some(x => x.id === m.id) ? { id: m.id, over: Math.floor(getal(m.over, 0, 999)), sterren: Math.floor(getal(m.sterren, 0, 99999)), klaar: !!m.klaar } : null;
 // Eindeloos en verhaal hebben elk een eigen bewaarde wereld; ontdekkingen gelden voor allebei.
-function wissel(nieuw, wereld) {
-  clearTimeout(hoofdT); const had = gevonden; missie = nieuw; if (!opnieuw(wereld)) opnieuw(beginwereld()); had.forEach(i => gevonden.add(i));
+function wissel(nieuw, wereld, met = null) {
+  clearTimeout(hoofdT); stopSamen(); samen = met; const had = gevonden; missie = nieuw; if (!opnieuw(wereld)) opnieuw(beginwereld()); had.forEach(i => gevonden.add(i));
   zetStand('natuur'); toonHand(); toonMissie(); wens.az = .32; wens.d = 14; naarKamp(); document.querySelectorAll('dialog[open]').forEach(d => d.close()); schrijf();
 }
-function speelEindeloos() { if (missie) { schrijf(); wissel(null, lees(OPSLAG) || beginwereld()); } else $('d-start').close(); }
+function speelEindeloos() { if (missie || samen) { schrijf(); wissel(null, lees(OPSLAG) || beginwereld()); } else $('d-start').close(); }
 function beginMissie(id) { const M = era.missies.find(m => m.id === id); schrijf(); wissel({ id, over: M.tegels, sterren: 0, klaar: false }, { ...beginwereld(M.start, []) }); melding(`${M.sterren} sterren in ${M.tegels} tegels`); }
 function hervatMissie() { if (missie) { $('d-start').close(); return; } const d = lees(OPSLAG + '-missie'), m = geldigeMissie(d?.missie); if (m) { schrijf(); wissel(m, d); } }
 function toonStart() {
   clearTimeout(hoofdT); const d = missie ? { missie } : lees(OPSLAG + '-missie'), m = geldigeMissie(d?.missie), M = m && era.missies.find(x => x.id === m.id), klaar = era.missies.filter(x => verhaal[x.id]).length;
+  $('b-samenkeus').hidden = !window.claude?.use; // samen bouwen is nog niet af en heeft gedeelde opslag nodig
   $('s-verder').hidden = !m; if (m) $('s-verder').textContent = `Verder met ${M.naam}`; $('s-stand').textContent = `${klaar} van ${era.missies.length} hoofdstukken gehaald`;
   $('hoofdstukken').innerHTML = era.missies.map((x, i) => { const mag = !i || verhaal[era.missies[i - 1].id] || verhaal[x.id];
     return `<li><button type="button" ${mag ? `data-doe="intro:${x.id}"` : 'disabled'}><b>${i + 1}</b><span>${x.naam}<small>${!mag ? 'Haal eerst het vorige hoofdstuk' : verhaal[x.id] ? `Beste: ${verhaal[x.id]} sterren, doel ${x.sterren}` : `${x.sterren} sterren in ${x.tegels} tegels`}</small></span>${verhaal[x.id] ? ic('ja') : ''}</button></li>`; }).join('');
   document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('d-start').showModal(); $('d-start').scrollTop = 0;
 }
-function doe(s) { const [w, id] = s.split(':'); ({ intro: () => toonHoofdstuk('intro', id), begin: () => beginMissie(id), hoofdstukken: toonStart, start: toonStart, eindeloos: speelEindeloos, verder: hervatMissie, sluit: () => $('d-hoofdstuk').close(), opnieuw: () => toonHoofdstuk('intro') })[w](); }
+function doe(s) { const [w, id] = s.split(':'); ({ intro: () => toonHoofdstuk('intro', id), begin: () => beginMissie(id), hoofdstukken: toonStart, start: () => { samenPoging++; toonStart(); }, samen: () => samen ? $('d-start').close() : toonSamen(), samenin: () => startSamen(), eindeloos: speelEindeloos, verder: hervatMissie, sluit: () => $('d-hoofdstuk').close(), opnieuw: () => toonHoofdstuk('intro') })[w](); }
 
 const receptVoor = s => Object.keys(era.recepten).find(id => { const k = Object.keys(era.recepten[id].kost); return k.length === s.size && k.every(m => s.has(m)); });
 function onthoud(s) { stapel.push(s); if (stapel.length > 60) stapel.shift(); $('b-terug').disabled = false; }
 const betaal = (m, f) => { for (const k in m) voorraad[k] = Math.max(0, voorraad[k] + f * m[k]); toonVoorraad(); };
-function ongedaan() {
+function ongedaan(moet) {
   const s = stapel.at(-1), t = s && tegels.get(s.k); if (!s) return;
-  if (s.soort === 'tegel' && (t?.gebs.length || t?.pr)) { melding('Op deze tegel wordt gewoond of gebouwd, die blijft liggen'); return; }
+  if (samen && !moet && !magTerug(s)) { melding('Iemand anders heeft hier al tegenaan gebouwd, die tegel blijft liggen'); return; }
+  if (!moet && s.soort === 'tegel' && (t?.gebs.length || t?.pr)) { melding('Op deze tegel wordt gewoond of gebouwd, die blijft liggen'); return; }
   wisProef(); clearTimeout(hoofdT); stapel.pop(); if (missie && s.missie) { missie.over = Math.max(0, missie.over - s.missie[0]); missie.sterren = Math.max(0, missie.sterren - s.missie[1]); toonMissie(); } $('b-terug').disabled = !stapel.length;
   if (s.soort === 'tegel') {
     for (const k of s.supers) { const S = tegels.get(k); if (S) { S.super = null; kleed(S); kleedOevers(S); } } betaal(s.gift, -1); for (const m in s.punten) punten[m] = Math.max(0, punten[m] - s.punten[m]);
@@ -214,6 +216,7 @@ function ongedaan() {
     for (const k of s.ks) { const x = tegels.get(k); if (x) x.pr = null; } for (const k of s.ks) if (tegels.has(k)) kleed(tegels.get(k)); punten[s.wat] += s.kost; toonProject();
   } else if (s.soort === 'plan') { if (t?.gebs.includes(s.g) && !s.g.af) { t.gebs.splice(t.gebs.indexOf(s.g), 1); betaal(s.g.in, 1); kleed(t); } }
   else if (t && !t.gebs.some(g => g.p === s.g.p)) { betaal(s.terug, -1); s.g.onderweg = {}; s.g.bezet = false; t.gebs.push(s.g); kleed(t); }
+  if (samen) samenTerug(s);
   werkBewonersBij(); veranderd(); toonHand(); if (missie) toonMissie();
 }
 function dichtste(plekken, t, x, z) { return plekken.sort((a, b) => Math.hypot(...af2(a, t, x, z)) - Math.hypot(...af2(b, t, x, z)))[0]; }
@@ -223,11 +226,11 @@ const hup = l => { if (!rustig) l.forEach((t, i) => { t.hup = -i * .12; huppen.a
 // Legt de tegel uit je hand neer en kijkt of er een driehoek of een groep van vijf ontstaat.
 // Een tik zet je tegel eerst op proef neer, met de punten erbij. Daarna bevestigen, draaien of terug.
 let proefT = null;
-function wisProef() { if (!proefT) return; ruim(proefT.t); wisSpeciaal(proefT.t); proefT = null; $('bevestig').hidden = $('punt').hidden = true; }
+function wisProef() { if (!proefT) return; ruim(proefT.t); wisSpeciaal(proefT.t); proefT = null; if (samen) queueMicrotask(samenPlek); $('bevestig').hidden = $('punt').hidden = true; }
 function zetProef(q, r, rot) {
   wisProef(); const t = maakTegel(q, r, hand[0]); if (t.deel) t.rot = rot ?? besteRot(t); verbindRivier(t, true);
   proef = true; kleed(t); proef = false; zetDier(t, null); rokers.delete(t);
-  proefT = { t, p: telPunten(t) }; $('punt').innerHTML = `+${proefT.p.som}${missie ? ic('ster') : ''}`; $('punt').className = proefT.p.verbonden > 1 ? 'top' : ''; $('bevestig').hidden = $('punt').hidden = false; $('b-draai').hidden = !t.deel || t.deel === 'rivier';
+  proefT = { t, p: telPunten(t) }; $('punt').innerHTML = `+${proefT.p.som}${missie ? ic('ster') : ''}`; $('punt').className = proefT.p.verbonden > 1 ? 'top' : ''; $('bevestig').hidden = $('punt').hidden = false; $('b-draai').hidden = !t.deel || t.deel === 'rivier'; if (samen) queueMicrotask(samenPlek);
 }
 const draaiProef = () => { if (proefT && !$('b-draai').hidden) { const { q, r, rot } = proefT.t; zetProef(q, r, (rot + 1) % 6); geluid.toon(520, .05, .2); } };
 const leg = () => { if (proefT) { const { q, r, rot } = proefT.t; wisProef(); legHand(q, r, rot); } };
@@ -243,14 +246,14 @@ function bouwProject(x, z) {
   if (!p) { melding(`Hiervoor heb je drie vrije tegels ${project} in een driehoek nodig`); return; }
   if (Math.hypot(p.x - x, p.z - z) > 1.2) { melding('Tik op een gouden plek'); return; }
   punten[project] -= kost; for (const [t, v] of p.drie) { zetProject(t, project, v, keus); } for (const [t] of p.drie) { huppen.delete(t); animaties.delete(t); kleed(t); }
-  const actie = { soort: 'project', ks: p.drie.map(([t]) => t.k), wat: project, kost }; const extra = missie && eersteProject(project) ? era.bonustegels.project : 0; telMissie(actie, extra, 0); onthoud(actie); hup(groep(p.drie[0][0], project)); geluid.klaar(); ontdek(projectId(project, keus), true);
+  const actie = { soort: 'project', ks: p.drie.map(([t]) => t.k), wat: project, kost }; const extra = missie && eersteProject(project) ? era.bonustegels.project : 0; telMissie(actie, extra, 0); onthoud(actie); if (samen) samenProject(p.drie, project, keus, kost); hup(groep(p.drie[0][0], project)); geluid.klaar(); ontdek(projectId(project, keus), true);
   melding(`${naam} gebouwd! Tegels die je aan deze groep legt, leveren dubbele punten op.${extra ? ` En ${extra} extra tegels.` : ''}`); toonHand(); keurMissie(); veranderd();
 }
 function legHand(q, r, rot) {
   const h = hand[0], soorten = delen(h), T = era.tegels[soorten[0]];
   const stond = Object.fromEntries(soorten.map(s => [s, new Set(DIRS.map(([a, b]) => tegels.get(sleutel(q + a, r + b))).filter(t => t && opVoor(t, s)))]));
   const los = maakTegel(q, r, h); if (los.deel) los.rot = rot ?? besteRot(los); verbindRivier(los, true); const P0 = telPunten(los);
-  const t = legTegel(q, r, h, { anim: !rustig, rot: los.rot }), actie = { punten: P0.per, soort: 'tegel', k: t.k, q, r, type: h, supers: [], gift: {} }, zinnen = [];
+  const t = legTegel(q, r, h, { anim: !rustig, rot: los.rot }), actie = { punten: P0.per, soort: 'tegel', k: t.k, q, r, type: h, supers: [], gift: {}, buren: buren(t).filter(Boolean).map(b => b.k) }, zinnen = [];
   for (const s in P0.per) punten[s] += P0.per[s];
   if (P0.monding) zinnen.push(`De rivier mondt uit in het water: +${P0.monding * 4} punten!`);
   if (P0.verbonden > 1) zinnen.push(`${P0.verbonden} groepen verbonden: +${P0.som} punten!`);
@@ -269,10 +272,11 @@ function legHand(q, r, rot) {
   if (zinnen.length) { geluid.klaar(); melding(zinnen.join(' ')); }
   const extra = missie ? actie.supers.filter(k => eersteSuper(tegels.get(k).super)).length * era.bonustegels.super : 0;
   telMissie(actie, extra - 1, P0.som); if (extra) melding(zinnen.join(' ') + ` En ${extra} extra tegels.`);
-  onthoud(actie); toonHand(); werkBewonersBij(); keurMissie();
+  onthoud(actie); if (samen) samenLeg(t, actie); toonHand(); werkBewonersBij(); keurMissie();
 }
 function tik(x, y) {
   const g = grond(x, y); if (!g) return; const [gx, gz] = g, [q, r] = naarHex(gx, gz), k = sleutel(q, r), t = tegels.get(k);
+  if (samen?.kijker) { melding(samen.los ? 'De verbinding is weg. Open het spel opnieuw.' : 'Je kijkt mee. De eigenaar kan je bij het delen Bewerker maken.'); return; }
   if (modus === 'natuur') { if (missie && !missie.over) { toonHoofdstuk(missie.klaar ? 'einde' : 'op'); return; } if (open.has(k)) proefT?.t.k === k ? leg() : zetProef(q, r); else if (proefT) wisProef(); else melding(t ? 'Leg je tegel op een open plek aan de rand' : 'Leg hem tegen je wereld aan'); return; }
   if (modus === 'project') { bouwProject(gx, gz); return; }
   if (!t) return;
@@ -280,13 +284,13 @@ function tik(x, y) {
     const id = receptVoor(mix); if (!id) { melding('Kies eerst een of meer materialen'); return; }
     if (t.type !== 'weide' || t.super) { melding('Bouwen kan op een gewone weide'); return; }
     const vrij = vrijePlekken(t); if (!vrij.length) { melding(t.op ? 'Deze weide is vol' : 'Deze weide is vol. In een driehoek passen er twee bij.'); return; }
-    const n = zetBouwplan(t, id, dichtste(vrij, t, gx, gz)); onthoud({ soort: 'plan', k, g: n }); geluid.noot(6);
+    const n = zetBouwplan(t, id, dichtste(vrij, t, gx, gz)); if (samen) { n.van = samen.id; samenGeb(t, n.p); } onthoud({ soort: 'plan', k, g: n }); geluid.noot(6);
     if (!zoek(k, b => b.gebs.some(g => g.id === 'kamp'))) melding('Bewoners kunnen hier nog niet komen. Verbind het met het kamp.');
     else melding(`Bouwplan voor een ${era.recepten[id].naam.toLowerCase()}. De bewoners gaan aan de slag.`);
   } else {
-    const l = t.gebs.filter(g => g.id !== 'kamp'); if (!l.length) { melding(t.gebs.length ? 'Het kamp blijft staan, hier wonen de eerste bewoners' : 'Hier staat geen gebouw'); return; }
+    const l = t.gebs.filter(g => g.id !== 'kamp' && (!samen || g.van === samen.id)); if (!l.length) { melding(samen && t.gebs.some(g => g.id !== 'kamp') ? 'Dit gebouw is niet van jou' : t.gebs.length ? 'Het kamp blijft staan, hier wonen de eerste bewoners' : 'Hier staat geen gebouw'); return; }
     const p = dichtste(l.map(g => g.p), t, gx, gz), w = l.find(g => g.p === p), terug = { ...(w.af ? era.recepten[w.id].kost : w.in) };
-    t.gebs.splice(t.gebs.indexOf(w), 1); betaal(terug, 1); onthoud({ soort: 'weg', k, g: w, terug }); kleed(t); veranderd();
+    t.gebs.splice(t.gebs.indexOf(w), 1); betaal(terug, 1); onthoud({ soort: 'weg', k, g: w, terug }); if (samen) samenGeb(t, w.p); kleed(t); veranderd();
     geluid.toon(196, .12, .5, 'sine', 0, 130); werkBewonersBij();
   }
 }
@@ -363,8 +367,8 @@ function maakBeelden() {
 // ---------- bewaren
 const OPSLAG = 'stille-hoek-1'; let vuil = false;
 function veranderd() { if (!laden && !proef) vuil = true; }
-const allesBewaren = () => ({ ...bewaar(), klok: af(klok), stand, geluid: geluid.aan, zelf: $('i-zelf').checked, verhaal, ...(missie ? { missie } : {}) });
-function schrijf() { vuil = false; try { localStorage.setItem(OPSLAG + (missie ? '-missie' : ''), JSON.stringify(allesBewaren())); localStorage.setItem(OPSLAG + '-verhaal', JSON.stringify(verhaal)); } catch { } }
+const allesBewaren = () => ({ ...bewaar(), klok: af(klok), stand, geluid: geluid.aan, zelf: $('i-zelf').checked, verhaal, ...(missie ? { missie } : {}), ...(samen ? { samen: 1, tegels: [], punten: {} } : {}) });
+function schrijf() { vuil = false; try { localStorage.setItem(OPSLAG + (samen ? '-samen' : missie ? '-missie' : ''), JSON.stringify(allesBewaren())); localStorage.setItem(OPSLAG + '-verhaal', JSON.stringify(verhaal)); } catch { } }
 function voegVerhaalToe(v) { if (v && typeof v === 'object') for (const m of era.missies) if (v[m.id]) verhaal[m.id] = Math.max(verhaal[m.id] || 0, Math.floor(getal(v[m.id], 0, 99999))); }
 function opties(d) { voegVerhaalToe(d.verhaal); if (d.stand in TIJDNAAM) stand = d.stand; klok = getal(d.klok ?? .1, 0, .999); if (typeof d.geluid === 'boolean') geluid.aan = d.geluid; if (typeof d.zelf === 'boolean') $('i-zelf').checked = d.zelf; }
 function opnieuw(d) { wisProef(); bewoners.splice(0).forEach(b => b.weg()); vallend.length = stapel.length = 0; $('b-terug').disabled = true; const ok = laad(d); werkBewonersBij(); toonHand(); return ok; }
@@ -386,7 +390,7 @@ function knoppen() {
   $('b-ja').onclick = leg; $('b-nee').onclick = wisProef; $('b-draai').onclick = draaiProef;
   $('b-plus').onclick = () => wens.d = Math.max(ZMIN, wens.d / 1.35); $('b-min').onclick = () => wens.d = Math.min(ZMAX, wens.d * 1.35);
   new ResizeObserver(() => document.documentElement.style.setProperty('--lade', $('lade').offsetHeight + 'px')).observe($('lade'));
-  $('b-terug').disabled = true; $('b-terug').onclick = ongedaan;
+  $('b-terug').disabled = true; $('b-terug').onclick = () => ongedaan();
   $('b-links').onclick = () => wens.az -= Math.PI / 6; $('b-rechts').onclick = () => wens.az += Math.PI / 6; $('b-thuis').onclick = naarKamp;
   $('b-tijd').onclick = () => { const l = Object.keys(TIJDNAAM); stand = l[(l.indexOf(stand) + 1) % 4]; toonTijd(); melding(TIJDNAAM[stand]); veranderd(); };
   $('b-geluid').onclick = () => { geluid.aan = !geluid.aan; geluid.aan ? geluid.start() : geluid.ctx?.suspend(); toonGeluid(); veranderd(); };
@@ -427,7 +431,7 @@ let vorig = 0, seconde = 0, opslagT = 0, bouwT = 25, tijd = 0;
 function simuleer(dt) {
   tijd += dt; animeer(dt); valBomen(dt); for (const b of bewoners) b.stap(dt, tijd); beweegDieren(dt, tijd);
   if ((seconde += dt) >= 1) { groei(seconde); seconde = 0; }
-  if ((bouwT -= dt) < 0) { bouwT = 22; if ($('i-zelf').checked && !missie) zelfBouwen(); }
+  if ((bouwT -= dt) < 0) { bouwT = 22; if ($('i-zelf').checked && !missie && !samen) zelfBouwen(); }
 }
 function lus(nu) {
   requestAnimationFrame(lus); const dt = Math.min(.1, (nu - vorig) / 1000 || .016); vorig = nu;
@@ -438,12 +442,12 @@ function lus(nu) {
 }
 function start(warm) {
   voegVerhaalToe(lees(OPSLAG + '-verhaal')); missie = warm?.v ? geldigeMissie(warm.missie) : null;
-  maakBeelden(); knoppen(); let d = warm?.v ? warm : null; if (!d) try { d = JSON.parse(localStorage.getItem(OPSLAG)); } catch { }
+  maakBeelden(); knoppen(); const terugSamen = !!warm?.samen; let d = warm?.v && !terugSamen ? warm : null; if (!d) try { d = JSON.parse(localStorage.getItem(OPSLAG)); } catch { }
   if (d && laad(d)) opties(d); else laad(beginwereld());
   toonTijd(); toonGeluid(); maat(); werkBewonersBij(); toonVoorraad(); toonHand(); addEventListener('resize', maat);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { schrijf(); geluid.ctx?.suspend(); } else if (geluid.aan) geluid.ctx?.resume(); }); addEventListener('pagehide', schrijf);
   requestAnimationFrame(lus); $('laadt').classList.add('klaar'); setTimeout(() => $('laadt').remove(), 800);
-  toonMissie(); if (!warm?.v) toonStart();
+  toonMissie(); if (terugSamen) { toonSamen(); startSamen(true); } else if (!warm?.v) toonStart();
   hot?.snapshot?.(allesBewaren);
 }
 const hot = window.claude?.hot;

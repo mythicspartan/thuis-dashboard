@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Stille hoek</title>
-<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands, met een eindeloze modus en een verhaal van tien hoofdstukken (sterren halen binnen een aantal tegels). Je krijgt steeds een willekeurige tegel (weide, bos, rivier, strand, berg, sneeuw, woestijn, dorp) en legt die aan je wereld. Een driehoek geeft een upgrade, vijf dezelfde een supertegel, en met punten koop je prestigeprojecten, terwijl kleine bewoners bomen kappen, steen hakken en huisjes bouwen. Low-poly wereld met dag en nacht, dieren en een boekje met ontdekkingen. Relaxed hexagon tile builder, cozy village game, in de geest van Dorfromantik.">
+<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands. Je krijgt steeds een willekeurige tegel (weide, bos, rivier, sneeuw, dorp en meer) en legt die aan je wereld. Een driehoek geeft een upgrade, vijf dezelfde een supertegel, en met punten koop je prestigeprojecten, terwijl kleine bewoners huisjes bouwen. Speel eindeloos of in een verhaal van tien hoofdstukken. Low-poly, met dag en nacht en dieren. Relaxed hexagon tile builder.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="stijl.css">
@@ -15,6 +15,7 @@
 <header>
   <h1 id="titel">Stille hoek</h1>
   <ul id="voorraad" aria-label="Voorraad"></ul>
+  <ul id="medespelers" class="spelers" aria-label="Nu ook hier" hidden></ul>
   <div id="missie" hidden>
     <p><span title="Sterren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/></svg><b id="m-sterren" aria-label="sterren"></b></span><span title="Tegels over"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/></svg><b id="m-tegels" aria-label="tegels over"></b></span></p>
     <div class="meter"><i id="m-balk"></i></div>
@@ -70,14 +71,25 @@
 
 <dialog id="d-start"><h2 tabindex="-1" autofocus>Stille hoek</h2>
   <button type="button" class="modus" data-doe="eindeloos"><strong>Eindeloos</strong><span>Rustig bouwen aan je eigen wereld, zonder doel of einde.</span></button>
+  <button type="button" class="dicht2 groot" id="b-samenkeus" data-doe="samen" hidden><strong>Samen</strong><span>Bouw met familie aan dezelfde wereld, tegelijk of om de beurt.</span></button>
   <h3>Verhaal</h3><p>De kaart van oma Fien is vervaagd. Haal de sterren binnen je aantal tegels en breng haar land terug. <span id="s-stand"></span></p>
   <button type="button" class="dicht2" id="s-verder" data-doe="verder" hidden></button>
   <ol id="hoofdstukken"></ol></dialog>
 <dialog id="d-hoofdstuk"><p id="hs-nr"></p><h2 id="hs-titel" tabindex="-1" autofocus></h2><p id="hs-tekst"></p><ul id="hs-doelen"></ul><div id="hs-knoppen"></div></dialog>
+<dialog id="d-samen"><h2 tabindex="-1" autofocus>Samen bouwen</h2>
+  <p>Er is één gezamenlijke wereld. Iedereen krijgt zijn eigen tegels en materialen. De punten gaan in één pot, waar je samen projecten van koopt. Je eigen wereld blijft gewoon bestaan.</p>
+  <label for="i-naam">Jouw naam in het spel</label>
+  <input id="i-naam" type="text" maxlength="20" autocomplete="off">
+  <p class="klein">Iedereen in de gezamenlijke wereld ziet deze naam en wat je bouwt.</p>
+  <button type="button" class="dicht2 hoofd2" id="b-samen" data-doe="samenin">Meedoen</button>
+  <button type="button" class="dicht2" data-doe="start">Terug</button>
+  <p id="samen-stand" role="status"></p></dialog>
 <dialog id="d-boek"><h2 tabindex="-1" autofocus>Ontdekkingen</h2><p id="boek-stand"></p><ul id="boek"></ul><button type="button" class="dicht">Sluiten</button></dialog>
 <dialog id="d-menu"><h2 tabindex="-1" autofocus>Menu</h2>
   <button type="button" class="dicht2" data-doe="start">Beginscherm en hoofdstukken</button>
   <div id="menu-missie" hidden><button type="button" class="dicht2" data-doe="opnieuw">Dit hoofdstuk opnieuw</button></div>
+  <div id="menu-samen" hidden><h3>Wie bouwt er mee</h3><ul id="samen-lijst" class="spelers"></ul>
+  <p>De gezamenlijke wereld wordt vanzelf bewaard. Een gekleurde plek op de kaart is waar iemand anders net een tegel past. Weghalen en terugnemen kan alleen met wat je zelf hebt gelegd.</p></div>
   <div id="menu-wereld">
   <label class="keuze"><input type="checkbox" id="i-zelf" checked> <span>Bewoners kiezen zelf ook bouwplekken</span></label>
   <h3>Je wereld</h3>
@@ -101,6 +113,7 @@
 <script src="js/modellen.js"></script>
 <script src="js/wereld.js"></script>
 <script src="js/bewoners.js"></script>
+<script src="js/samen.js"></script>
 <script src="js/spel.js"></script>
 </body>
 </html>
