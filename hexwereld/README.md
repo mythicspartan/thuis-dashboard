@@ -2,6 +2,13 @@
 
 Een rustig 3D-tegelspel zonder tijdsdruk of verliezen. Je legt eindeloos natuur aan; de bewoners kappen bomen, hakken steen, oogsten graan en bouwen er huisjes mee.
 
+Je krijgt steeds één willekeurige tegel die je ergens aanlegt (kiezen kan niet; je ziet wel welke erna komt).
+
+- **Driehoek** van dezelfde soort: upgrade (dieren, meer opbrengst, meer bouwplek)
+- **Vijf aan elkaar**: supertegel met een blikvanger en een cadeau
+- **Gemengde tegels** hebben twee delen en tellen voor allebei mee (`mengsels` in `data.js`)
+- Op een weide passen vier gebouwen, zes in een driehoek
+
 Open `index.html` in een browser. Er is geen buildstap of server nodig.
 
 - `js/data.js`: alle spelinhoud per tijdperk (tegels, materialen, recepten, ontdekkingen, startwereld)

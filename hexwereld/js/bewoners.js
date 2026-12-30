@@ -20,18 +20,19 @@ function zoek(van, doel, max = 1500) {
 class Bewoner {
   constructor(thuis, i) {
     this.thuis = thuis; const t = tegels.get(thuis);
-    this.o = new THREE.Group(); this.lijf = new THREE.Mesh(GEOmens[i % 6], MAT); this.lijf.castShadow = true;
+    this.nr = i; this.o = new THREE.Group(); this.o.scale.setScalar(.64); this.lijf = new THREE.Mesh(GEOmens[i % 6], MAT); this.lijf.castShadow = true;
     this.werktuig = new THREE.Mesh(GEOgereedschap, MAT); this.werktuig.position.set(.09, .16, .06); this.werktuig.visible = false;
     this.last = new THREE.Mesh(GEOdraag.hout, MAT); this.last.visible = false;
     this.o.add(this.lijf, this.werktuig, this.last); scene.add(this.o);
     const [x, z] = rust(t); this.o.position.set(t.x + x + (Math.random() - .5) * .2, 0, t.z + z);
     this.hier = thuis; this.rij = []; this.punten = null; this.fase = Math.random() * 9; this.pauze = Math.random() * 2; this.slaapt = false;
   }
+  deur() { const l = tegels.get(this.thuis)?.gebs.filter(woont) || [], g = l[this.nr % l.length]; return g ? plekPunt(g.p, .3) : null; }
   draag(m) { this.last.visible = !!m; if (m) this.last.geometry = GEOdraag[m]; }
   stop() { const u = this.terug; this.terug = null; u?.(); this.rij = []; this.punten = null; this.actie = null; this.draag(null); this.werktuig.visible = false; this.slaapt = false; this.pauze = .5 + Math.random(); }
   weg() { this.stop(); scene.remove(this.o); }
   stap(dt, tijd) {
-    if (!tegels.has(this.hier)) { this.stop(); this.hier = this.thuis; const t = tegels.get(this.thuis); if (!t) return; this.o.position.set(t.x, 0, t.z + .45); }
+    if (!tegels.has(this.hier)) { this.stop(); this.hier = this.thuis; const t = tegels.get(this.thuis); if (!t) return; this.o.position.set(t.x, 0, t.z); }
     this.o.visible = !this.slaapt; this.lijf.rotation.x = 0; this.lijf.position.y = 0;
     if (this.pauze > 0) { this.pauze -= dt; return; }
     if (!this.actie) { if (!this.rij.length) this.kies(); this.actie = this.rij.shift(); if (!this.actie) { this.pauze = 1.5; return; } this.begin(); if (!this.actie) return; }
@@ -74,7 +75,7 @@ class Bewoner {
   }
   kies() {
     const huis = this.thuis; this.slentert = false;
-    if (slaaptijd()) { this.rij = [{ ga: huis }, { slaap: 1 }]; return; }
+    if (slaaptijd()) { this.rij = [{ ga: huis, bij: this.deur() }, { slaap: 1 }]; return; }
     if (this.bouw() || this.oogst()) return;
     const t = tegels.get(this.hier), b = buren(t).filter(b => b && b.type !== 'water' && b.type !== 'berg');
     const n = b[Math.floor(Math.random() * b.length)];
@@ -83,33 +84,34 @@ class Bewoner {
   }
   bouw() {
     const huis = this.thuis;
-    const pad = bouwplaatsen.size && zoek(this.hier, t => t.geb && !t.geb.af && this.taak(t));
+    const pad = bouwplaatsen.size && zoek(this.hier, t => t.gebs.some(g => !g.af && this.taak(g)));
     if (!pad) return false;
-    const t = tegels.get(pad.at(-1)), g = t.geb, m = this.taak(t), kan = () => tegels.get(t.k)?.geb === g || false;
+    const t = tegels.get(pad.at(-1)), g = t.gebs.find(g => !g.af && this.taak(g)), m = this.taak(g), kan = () => !!tegels.get(t.k)?.gebs.includes(g);
+    const bij = plekPunt(g.p, .3), kijk = plekPunt(g.p).map((v, i) => v + (i ? t.z : t.x));
     if (m === 'afmaken') {
       g.bezet = true; this.terug = () => { g.bezet = false; };
-      this.rij = [{ ga: t.k }, { doe: 3.5, werk: 1, klank: 'hamer', kijk: [t.x, t.z - .2] }, { fn: () => { if (!kan()) return false; this.terug = null; maakAf(t); } }];
+      this.rij = [{ ga: t.k, bij }, { doe: 3.5, werk: 1, klank: 'hamer', kijk }, { fn: () => { if (!kan()) return false; this.terug = null; maakAf(t, g); } }];
       return true;
     }
     const n = Math.min(2, era.recepten[g.id].kost[m] - g.in[m] - (g.onderweg[m] || 0), voorraad[m]);
     voorraad[m] -= n; g.onderweg[m] = (g.onderweg[m] || 0) + n; toonVoorraad();
     this.terug = () => { g.onderweg[m] -= n; voorraad[m] += n; toonVoorraad(); };
-    this.rij = [{ ga: huis }, { fn: () => { this.draag(m); } }, { ga: t.k },
-      { fn: () => { if (!kan()) return false; this.terug = null; this.draag(null); g.onderweg[m] -= n; g.in[m] += n; toonBouw(t); veranderd(); } },
-      { doe: 1.8, werk: 1, klank: 'hamer', kijk: [t.x, t.z - .2] }];
+    this.rij = [{ ga: huis, bij: this.deur() }, { fn: () => { this.draag(m); } }, { ga: t.k, bij },
+      { fn: () => { if (!kan()) return false; this.terug = null; this.draag(null); g.onderweg[m] -= n; g.in[m] += n; toonBouw(g); veranderd(); } },
+      { doe: 1.8, werk: 1, klank: 'hamer', kijk }];
     return true;
   }
-  taak(t) {
-    const g = t.geb, k = era.recepten[g.id].kost;
+  taak(g) {
+    const k = era.recepten[g.id].kost;
     for (const m in k) if (g.in[m] + (g.onderweg[m] || 0) < k[m] && voorraad[m] > 0) return m;
     return !g.bezet && Object.keys(k).every(m => g.in[m] >= k[m]) ? 'afmaken' : null;
   }
   oogst() {
     const nodig = Object.fromEntries(MATS.map(m => [m, -voorraad[m]]));
-    for (const k of bouwplaatsen) { const g = tegels.get(k)?.geb; if (g && !g.af) for (const [m, v] of Object.entries(era.recepten[g.id].kost)) nodig[m] += v - g.in[m] - (g.onderweg[m] || 0) + 20; }
+    for (const k of bouwplaatsen) for (const g of tegels.get(k)?.gebs || []) if (!g.af) for (const [m, v] of Object.entries(era.recepten[g.id].kost)) nodig[m] += v - g.in[m] - (g.onderweg[m] || 0) + 20;
     for (const m of MATS.slice().sort((a, b) => nodig[b] - nodig[a] + (Math.random() - .5) * 6)) {
       if (voorraad[m] >= 40 && nodig[m] < 0) continue;
-      const M = era.materialen[m], pad = zoek(this.hier, t => t.type === M.bron && !(t.type === 'bos' && !t.trees.some(b => b.g >= 1 && !b.bezet)) && !(t.type === 'akker' && (t.groei < 1 || t.bezet)));
+      const M = era.materialen[m], pad = zoek(this.hier, t => is(t, M.bron) && (m !== 'hout' || t.trees?.some(b => b.g >= 1 && !b.bezet)) && (m !== 'graan' || (t.halmen?.length && t.groei >= 1 && !t.bezet)));
       if (!pad) continue;
       const t = tegels.get(pad.at(-1)), kan = () => tegels.get(t.k) === t;
       let bij, kijk, tik, pak;
@@ -122,9 +124,9 @@ class Bewoner {
       } else if (m === 'graan') {
         t.bezet = true; this.terug = () => { t.bezet = false; }; bij = [(Math.random() - .5) * .6, (Math.random() - .5) * .6];
         pak = () => { t.bezet = false; t.groei = 0; toonAkker(t); };
-      } else { bij = [(Math.random() - .5) * .6, .55]; kijk = [t.x, t.z - .1]; pak = () => { }; }
-      const n = M.per + (m === 'graan' && [...molens.keys()].length ? 1 : 0);
-      this.rij = [{ ga: t.k, bij }, { doe: M.duur, werk: 1, klank: m, kijk, tik }, { fn: () => { if (!kan()) return false; this.terug = null; pak(); veranderd(); } }, { doe: .6 }, { fn: () => { this.draag(m); } }, { ga: this.thuis }, { fn: () => { voorraad[m] += n; this.draag(null); toonVoorraad(m); veranderd(); } }];
+      } else { bij = [(Math.random() - .5) * .5, .66]; kijk = [t.x, t.z - .1]; pak = () => { }; }
+      const n = M.per + (opVoor(t, M.bron) ? 1 : 0) + (m === 'graan' && [...molens.keys()].length ? 1 : 0);
+      this.rij = [{ ga: t.k, bij }, { doe: M.duur, werk: 1, klank: m, kijk, tik }, { fn: () => { if (!kan()) return false; this.terug = null; pak(); veranderd(); } }, { doe: .6 }, { fn: () => { this.draag(m); } }, { ga: this.thuis, bij: this.deur() }, { fn: () => { voorraad[m] += n; this.draag(null); toonVoorraad(m); veranderd(); } }];
       return true;
     }
     return false;
@@ -146,19 +148,20 @@ function slijt(k, d) {
   a.spoor[d] = Math.min(40, a.spoor[d] + 1); b.spoor[e] = Math.min(40, b.spoor[e] + 1);
   if (a.spoor[d] === SPOOR || b.spoor[e] === SPOOR) { if (!animaties.has(a)) kleed(a); if (!animaties.has(b)) kleed(b); }
 }
-function maakAf(t) {
-  t.geb.af = true; t.geb.bezet = false; kleed(t);
+function maakAf(t, g) {
+  g.af = true; g.bezet = false; kleed(t);
   // Buren in de omtrek kunnen er iets bij krijgen, zoals schapen bij een hooiberg.
-  if (t.geb.id === 'hooiberg') tegelsDichtbij(t, 2, b => { if (b !== t && !animaties.has(b)) kleed(b); });
-  geluid.klaar(); ontdek(t.geb.id) || melding(`${era.recepten[t.geb.id].naam} is klaar`);
+  if (g.id === 'hooiberg') tegelsDichtbij(t, 2, b => { if (b !== t && !animaties.has(b)) kleed(b); });
+  geluid.klaar(); ontdek(g.id) || melding(`${era.recepten[g.id].naam} is klaar`);
   werkBewonersBij(); veranderd();
 }
-const plaatsIn = t => t.geb?.af ? (era.recepten[t.geb.id]?.bewoners || GEBOUW[t.geb.id].bewoners || 0) : 0;
+const woont = g => g.af ? (era.recepten[g.id]?.bewoners || GEBOUW[g.id].bewoners || 0) : 0;
+const plaatsIn = t => t.gebs.reduce((a, g) => a + woont(g), 0);
 let aantalBewoners = 0;
 function werkBewonersBij() {
   bouwplaatsen.clear(); aantalBewoners = 0;
   let oven = false; const wil = new Map();
-  for (const t of tegels.values()) if (t.geb) { if (!t.geb.af) bouwplaatsen.add(t.k); const n = plaatsIn(t); if (n) wil.set(t.k, n); aantalBewoners += n; if (t.geb.id === 'oven' && t.geb.af) oven = true; }
+  for (const t of tegels.values()) if (t.gebs.length) { if (t.gebs.some(g => !g.af)) bouwplaatsen.add(t.k); const n = plaatsIn(t); if (n) wil.set(t.k, n); aantalBewoners += n; if (heeft(t, 'oven')) oven = true; }
   tempo = oven ? 1.2 : 1;
   for (let i = bewoners.length; i--;) { const b = bewoners[i], n = wil.get(b.thuis); if (n) wil.set(b.thuis, n - 1); else { b.weg(); bewoners.splice(i, 1); } }
   // Boven de 80 lopen niet alle bewoners meer zichtbaar rond.
@@ -171,19 +174,18 @@ let volgnr = 0;
 // Zelf bouwen: het dorp groeit mee met de hoeveelheid natuur.
 function zelfBouwen() {
   if (bouwplaatsen.size || slaaptijd()) return;
-  const alle = [...tegels.values()], gebouwen = alle.filter(t => t.geb), wonen = gebouwen.filter(plaatsIn);
-  if (gebouwen.length >= 2 + alle.length / 9) return;
+  const alle = [...tegels.values()], gebouwen = alle.flatMap(t => t.gebs), wonen = alle.filter(plaatsIn), huisjes = gebouwen.filter(woont).length;
+  if (gebouwen.length >= 2 + alle.length / 3) return;
   const kan = id => Object.entries(era.recepten[id].kost).every(([m, v]) => voorraad[m] >= v);
-  const heeft = id => gebouwen.filter(t => t.geb.id === id).length;
-  const extraas = ['put', 'hooiberg', 'oven', 'molen'].filter(id => kan(id) && heeft(id) < Math.floor(wonen.length / 4));
+  const aantal = id => gebouwen.filter(g => g.id === id).length;
+  const extraas = ['put', 'hooiberg', 'oven', 'molen'].filter(id => kan(id) && aantal(id) < Math.floor(huisjes / 4));
   const huizen = ['huis', 'boerderij', 'hut'].filter(kan);
   const id = extraas.length && Math.random() < .5 ? extraas[Math.floor(Math.random() * extraas.length)] : huizen.length ? huizen[Math.floor(Math.random() ** 1.6 * huizen.length)] : null;
   if (!id) return;
-  const plekken = alle.filter(t => t.type === 'weide' && !t.geb && !animaties.has(t)).map(t => [Math.min(...wonen.map(w => hexAfstand(w, t))) + Math.random() * 1.5 - tel(t, 'water') * .2, t]).sort((a, b) => a[0] - b[0]);
+  const plekken = alle.filter(t => vrijePlekken(t).length && !animaties.has(t)).map(t => [Math.min(...wonen.map(w => hexAfstand(w, t))) + Math.random() * 1.5 - tel(t, 'water') * .2, t]).sort((a, b) => a[0] - b[0]);
   if (!plekken.length || plekken[0][0] > 9) return;
-  zetBouwplan(plekken[0][1], id); melding(`De bewoners beginnen aan een ${era.recepten[id].naam.toLowerCase()}`);
+  zetBouwplan(plekken[0][1], id, vrijePlekken(plekken[0][1])[0]); melding(`De bewoners beginnen aan een ${era.recepten[id].naam.toLowerCase()}`);
 }
-function zetBouwplan(t, id) {
-  t.geb = { id, af: false, in: Object.fromEntries(Object.keys(era.recepten[id].kost).map(m => [m, 0])), onderweg: {} };
-  kleed(t); bouwplaatsen.add(t.k); veranderd();
+function zetBouwplan(t, id, p) {
+  const g = maakGeb(id, p); t.gebs.push(g); kleed(t); bouwplaatsen.add(t.k); veranderd(); return g;
 }

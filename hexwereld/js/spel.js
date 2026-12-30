@@ -18,7 +18,6 @@ const IC = {
   loop: '<path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/><circle cx="12" cy="12" r="4"/><path d="M12 8a4 4 0 0 1 0 8z" fill="currentColor"/>',
   dag: '<circle cx="12" cy="12" r="4.500" fill="currentColor"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400"/>',
   avond: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.500 11l1.800 1.300M19.500 11l-1.800 1.300"/>', nacht: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z" fill="currentColor"/>',
-  dobbel: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/><circle cx="12" cy="7.500" r=".8" fill="currentColor"/>',
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const MATIC = {
@@ -81,7 +80,7 @@ function licht(dt) {
 }
 
 // ---------- camera
-const doelC = new THREE.Vector3(.4, 0, -.2), wens = { x: .4, z: -.2, az: .32, d: 17 };
+const doelC = new THREE.Vector3(.7, 0, -.1), wens = { x: .7, z: -.1, az: .32, d: 14 };
 let az = .32, afstand = 24;
 const ZMIN = 6, ZMAX = 44;
 let kwaliteit = 0, gemeten = 0, beeldjes = 0; // daalt vanzelf als het apparaat het niet bijhoudt
@@ -132,7 +131,6 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); ongedaan(); return; }
   if (e.ctrlKey || e.metaKey) return;
   if (k === 'q') wens.az -= Math.PI / 6; else if (k === 'e') wens.az += Math.PI / 6; else if (k === 'h') naarKamp();
-  else if (/^[1-7]$/.test(k)) { zetStand('natuur'); kiesTegel([...TYPES, 'verras'][k - 1]); }
   else toetsen.add(k);
 });
 addEventListener('keyup', e => toetsen.delete(e.key.toLowerCase())); addEventListener('blur', () => toetsen.clear());
@@ -140,71 +138,93 @@ function toetsBeweeg(dt) {
   const as = (a, b, c, d) => (toetsen.has(a) || toetsen.has(b) ? 1 : 0) - (toetsen.has(c) || toetsen.has(d) ? 1 : 0), x = as('d', 'arrowright', 'a', 'arrowleft'), z = as('s', 'arrowdown', 'w', 'arrowup'), v = afstand * .6 * dt;
   wens.x += (Math.cos(az) * x + Math.sin(az) * z) * v; wens.z += (-Math.sin(az) * x + Math.cos(az) * z) * v;
 }
-function naarKamp() { const k = [...tegels.values()].find(t => t.geb?.id === 'kamp'); if (k) { wens.x = k.x; wens.z = k.z; wens.d = Math.min(wens.d, 18); } }
+function naarKamp() { const k = [...tegels.values()].find(t => t.gebs.some(g => g.id === 'kamp')); if (k) { wens.x = k.x; wens.z = k.z; wens.d = Math.min(wens.d, 18); } }
 
 // ---------- plaatsen
-let modus = 'natuur', keuze = 'bos', mix = new Set(['hout']), zweef = null, gelegd = 0;
+let modus = 'natuur', mix = new Set(['hout']), zweef = null;
 const stapel = [];
 const receptVoor = s => Object.keys(era.recepten).find(id => { const k = Object.keys(era.recepten[id].kost); return k.length === s.size && k.every(m => s.has(m)); });
-// "Verras me" kijkt naar de buren, zodat bossen, meren en bergen vanzelf samenklonteren.
-function verrassing(q, r) {
-  const w = { weide: 2.2, bos: 1.6, bloemen: .8, water: 1, akker: .6, berg: .8 }, t = { q, r };
-  for (const b of buren(t)) if (b) w[b.type] += { weide: .7, bos: 1.6, bloemen: .5, water: 1.9, akker: .6, berg: 1.4 }[b.type];
-  let x = Math.random() * som(w); for (const k in w) if ((x -= w[k]) < 0) return k; return 'weide';
-}
-const foto = (q, r) => { const t = tegels.get(sleutel(q, r)); return t ? [t.type, extra(t)] : null; };
-function onthoud(q, r) { stapel.push({ q, r, was: foto(q, r) }); if (stapel.length > 60) stapel.shift(); $('b-terug').disabled = false; }
+function onthoud(s) { stapel.push(s); if (stapel.length > 60) stapel.shift(); $('b-terug').disabled = false; }
+const betaal = (m, f) => { for (const k in m) voorraad[k] = Math.max(0, voorraad[k] + f * m[k]); toonVoorraad(); };
 function ongedaan() {
-  const s = stapel.pop(); $('b-terug').disabled = !stapel.length; if (!s) return;
-  const nu = tegels.get(sleutel(s.q, s.r));
-  if (nu?.geb?.af && !s.was?.[1].h?.[1]) { melding('Daar staat intussen een gebouw. Weghalen kan nog wel.'); return; }
-  if (nu?.geb && !nu.geb.af) geefTerug(nu.geb);
-  if (s.terugbetaald) for (const m in s.terugbetaald) voorraad[m] = Math.max(0, voorraad[m] - s.terugbetaald[m]);
-  if (s.was) legTegel(s.q, s.r, s.was[0], { herstel: s.was[1] }); else legTegel(s.q, s.r, null);
-  werkBewonersBij();
+  const s = stapel.at(-1), t = s && tegels.get(s.k); if (!s) return;
+  if (s.soort === 'tegel' && t?.gebs.length) { melding('Op deze tegel wordt gewoond of gebouwd, die blijft liggen'); return; }
+  stapel.pop(); $('b-terug').disabled = !stapel.length;
+  if (s.soort === 'tegel') {
+    for (const k of s.supers) { const S = tegels.get(k); if (S) { S.super = null; kleed(S); } } betaal(s.gift, -1);
+    legTegel(s.q, s.r, null); zak.unshift(hand[1]); hand = [s.type, hand[0]]; toonHand();
+  } else if (s.soort === 'plan') { if (t?.gebs.includes(s.g) && !s.g.af) { t.gebs.splice(t.gebs.indexOf(s.g), 1); betaal(s.g.in, 1); kleed(t); } }
+  else if (t && !t.gebs.some(g => g.p === s.g.p)) { betaal(s.terug, -1); s.g.onderweg = {}; s.g.bezet = false; t.gebs.push(s.g); kleed(t); }
+  werkBewonersBij(); veranderd();
 }
-function geefTerug(g) { const terug = g.af ? era.recepten[g.id].kost : g.in; for (const m in terug) voorraad[m] += terug[m]; toonVoorraad(); return { ...terug }; }
+function dichtste(plekken, t, x, z) { return plekken.sort((a, b) => Math.hypot(...af2(a, t, x, z)) - Math.hypot(...af2(b, t, x, z)))[0]; }
+const af2 = (p, t, x, z) => { const [a, b] = plekPunt(p); return [t.x + a - x, t.z + b - z]; };
+const hup = l => { if (!rustig) l.forEach((t, i) => { t.hup = -i * .12; huppen.add(t); }); };
+
+// Legt de tegel uit je hand neer en kijkt of er een driehoek of een groep van vijf ontstaat.
+function legHand(q, r) {
+  const h = hand[0], soorten = delen(h), T = era.tegels[soorten[0]];
+  const stond = Object.fromEntries(soorten.map(s => [s, new Set(DIRS.map(([a, b]) => tegels.get(sleutel(q + a, r + b))).filter(t => t && opVoor(t, s)))]));
+  const t = legTegel(q, r, h, { anim: !rustig }), actie = { soort: 'tegel', k: t.k, q, r, type: h, supers: [], gift: {} }, zinnen = [];
+  hand.shift(); vulHand(); geluid.noot(T.noot);
+  for (const s of soorten) {
+    const S = era.tegels[s], g = groep(t, s), vers = [t, ...buren(t)].filter(b => b && opVoor(b, s) && !stond[s].has(b)), kan = g.filter(b => !b.super && !b.gebs.length);
+    if (vers.length) ontdek(S.drie[0], true);
+    if (Math.floor(g.length / 5) > g.filter(b => b.super === s).length && kan.length) {
+      // De tegel met de meeste soortgenoten eromheen wordt de supertegel, liefst een hele en niet naast een andere.
+      const punten = b => tel(b, s) - 3 * buren(b).filter(x => x?.super).length + (b === t ? .5 : 0) - (b.deel ? 4 : 0);
+      const x = kan.sort((a, b) => punten(b) - punten(a))[0], bron = MATS.find(m => era.materialen[m].bron === s), gift = bron ? { [bron]: 10 } : Object.fromEntries(MATS.map(m => [m, 4]));
+      x.super = s; if (!animaties.has(x)) kleed(x); betaal(gift, 1); actie.supers.push(x.k); for (const m in gift) actie.gift[m] = (actie.gift[m] || 0) + gift[m]; hup(g); ontdek('s_' + s, true);
+      zinnen.push(`Supertegel: ${S.vijf}! Je krijgt ${Object.entries(gift).map(([m, n]) => `${n} ${m}`).join(', ')}.`);
+    } else if (vers.length) { hup(vers); zinnen.push(`Driehoek van ${S.naam.toLowerCase()}: ${S.drie[1]}`); }
+  }
+  if (zinnen.length) { geluid.klaar(); melding(zinnen.join(' ')); }
+  onthoud(actie); toonHand(); werkBewonersBij();
+}
 function tik(x, y) {
-  const g = grond(x, y); if (!g) return; const [q, r] = naarHex(...g), k = sleutel(q, r), t = tegels.get(k);
-  if (!t && !open.has(k)) { if (modus !== 'weg') melding('Leg tegels aan de rand van je wereld'); return; }
-  if (modus === 'natuur') {
-    if (t?.geb) { melding(t.geb.id === 'kamp' ? 'Hier staat het kamp' : 'Haal eerst het gebouw weg'); return; }
-    const type = keuze === 'verras' ? verrassing(q, r) : keuze; if (t?.type === type) return;
-    onthoud(q, r); legTegel(q, r, type, { anim: !rustig }); geluid.noot(era.tegels[type].noot);
-    if (++gelegd === 1) melding('Zo groeit je wereld. Dezelfde tegels bij elkaar doen iets bijzonders.');
-  } else if (modus === 'bouwen') {
+  const g = grond(x, y); if (!g) return; const [gx, gz] = g, [q, r] = naarHex(gx, gz), k = sleutel(q, r), t = tegels.get(k);
+  if (modus === 'natuur') { if (open.has(k)) legHand(q, r); else melding(t ? 'Leg je tegel op een open plek aan de rand' : 'Leg hem tegen je wereld aan'); return; }
+  if (!t) return;
+  if (modus === 'bouwen') {
     const id = receptVoor(mix); if (!id) { melding('Kies eerst een of meer materialen'); return; }
-    if (t && (t.geb || t.type !== 'weide')) { melding(t.geb ? 'Hier staat al iets' : 'Bouwen kan op een weide'); return; }
-    onthoud(q, r); const n = t || legTegel(q, r, 'weide'); zetBouwplan(n, id); if (!rustig) { n.anim = t ? .4 : 0; if (!t) animaties.add(n); } geluid.noot(6);
-    if (!zoek(tegels.get(k).k, b => b.geb?.id === 'kamp')) melding('Bewoners kunnen hier nog niet komen. Verbind het met het kamp.');
+    if (t.type !== 'weide' || t.super) { melding('Bouwen kan op een gewone weide'); return; }
+    const vrij = vrijePlekken(t); if (!vrij.length) { melding(t.op ? 'Deze weide is vol' : 'Deze weide is vol. In een driehoek passen er twee bij.'); return; }
+    const n = zetBouwplan(t, id, dichtste(vrij, t, gx, gz)); onthoud({ soort: 'plan', k, g: n }); geluid.noot(6);
+    if (!zoek(k, b => b.gebs.some(g => g.id === 'kamp'))) melding('Bewoners kunnen hier nog niet komen. Verbind het met het kamp.');
     else melding(`Bouwplan voor een ${era.recepten[id].naam.toLowerCase()}. De bewoners gaan aan de slag.`);
-  } else if (t) {
-    if (t.geb?.id === 'kamp') { melding('Het kamp blijft staan, hier wonen de eerste bewoners'); return; }
-    onthoud(q, r);
-    if (t.geb) { stapel.at(-1).terugbetaald = geefTerug(t.geb); t.geb = null; kleed(t); veranderd(); } else legTegel(q, r, null);
+  } else {
+    const l = t.gebs.filter(g => g.id !== 'kamp'); if (!l.length) { melding(t.gebs.length ? 'Het kamp blijft staan, hier wonen de eerste bewoners' : 'Hier staat geen gebouw'); return; }
+    const p = dichtste(l.map(g => g.p), t, gx, gz), w = l.find(g => g.p === p), terug = { ...(w.af ? era.recepten[w.id].kost : w.in) };
+    t.gebs.splice(t.gebs.indexOf(w), 1); betaal(terug, 1); onthoud({ soort: 'weg', k, g: w, terug }); kleed(t); veranderd();
     geluid.toon(196, .12, .5, 'sine', 0, 130); werkBewonersBij();
   }
 }
 const spook = new THREE.Mesh(new THREE.CylinderGeometry(.93, .93, .05, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: .6, depthWrite: false })); spook.visible = false; scene.add(spook);
 function toonSpook() {
   spook.visible = false; if (!zweef || vingers.size) return; const g = grond(...zweef); if (!g) return; const [q, r] = naarHex(...g), k = sleutel(q, r), t = tegels.get(k);
-  const mag = modus === 'natuur' ? (open.has(k) || (t && !t.geb && t.type !== keuze)) : modus === 'bouwen' ? (open.has(k) || (t?.type === 'weide' && !t.geb)) : t && t.geb?.id !== 'kamp';
+  const mag = modus === 'natuur' ? open.has(k) : modus === 'bouwen' ? t && vrijePlekken(t).length : t?.gebs.some(g => g.id !== 'kamp');
   if (!mag) return; const [x, z] = midden(q, r); spook.visible = true; spook.position.set(x, t ? .04 : -.03, z);
-  spook.material.color.set(modus === 'weg' ? 0xff7a5c : modus === 'bouwen' ? 0xffd65c : keuze === 'verras' ? 0xffffff : era.tegels[keuze].kleur); spook.material.opacity = t ? .4 : .7;
+  spook.material.color.set(modus === 'weg' ? 0xff7a5c : modus === 'bouwen' ? 0xffd65c : era.tegels[delen(hand[0])[0]].kleur); spook.material.opacity = t ? .4 : .7;
 }
 
 // ---------- scherm
 let meldT;
 function melding(s) { const m = $('melding'); m.textContent = s; m.classList.add('zien'); clearTimeout(meldT); meldT = setTimeout(() => m.classList.remove('zien'), 3600); }
-function ontdek(id) {
+function ontdek(id, stil) {
   if (laden || proef || gevonden.has(id)) return false; gevonden.add(id);
-  setTimeout(() => { melding(`Ontdekt: ${era.ontdekkingen[id][0].toLowerCase()}`); geluid.klaar(); }, 500); veranderd(); return true;
+  if (!stil) setTimeout(() => { melding(`Ontdekt: ${era.ontdekkingen[id][0].toLowerCase()}`); geluid.klaar(); }, 500); veranderd(); return true;
 }
 function toonVoorraad(m) {
   for (const k of [...MATS, 'bewoners']) { const li = $('v-' + k); if (li) li.lastChild.textContent = k === 'bewoners' ? aantalBewoners : voorraad[k]; }
   if (m) { const li = $('v-' + m); li.classList.add('erbij'); setTimeout(() => li.classList.remove('erbij'), 250); }
 }
-function kiesTegel(t) { keuze = t; document.querySelectorAll('#p-natuur button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); }
+const tegelNaam = h => delen(h).map((s, i) => i ? era.tegels[s].naam.toLowerCase() : era.tegels[s].naam).join(' met ');
+function toonHand() {
+  const [nu, straks] = hand, [a, b] = delen(nu), T = era.tegels[a];
+  $('h-beeld').src = beelden[nu]; $('h-naam').textContent = tegelNaam(nu);
+  $('h-drie').textContent = b ? `Telt mee als ${a} en als ${b}` : `Driehoek: ${T.drie[1]}`; $('h-vijf').textContent = b ? 'Draait zelf naar zijn soortgenoten' : `Vijf samen: ${T.vijf}`;
+  $('h-straks').src = beelden[straks]; $('h-straks').alt = tegelNaam(straks); toonKansen(); veranderd();
+}
 function zetStand(s) { modus = s; for (const p of ['natuur', 'bouwen', 'weg']) $('p-' + p).hidden = p !== s; document.querySelectorAll('[data-stand]').forEach(b => b.setAttribute('aria-pressed', b.dataset.stand === s)); }
 function toonRecept() {
   document.querySelectorAll('#mats button').forEach(b => b.setAttribute('aria-pressed', mix.has(b.dataset.m)));
@@ -226,12 +246,12 @@ function maakBeelden() {
   proef = true; const n = 168, cam = new THREE.PerspectiveCamera(24, 1, .1, 50), c = document.createElement('canvas'); c.width = c.height = n;
   renderer.setPixelRatio(1); renderer.setSize(n, n, false); renderer.setClearColor(0, 0); scene.fog.near = 90; scene.fog.far = 99; zon.position.set(-9, 20, 8); zon.target.position.set(0, 0, 0);
   const schiet = (id, type, geb) => {
-    const t = maakTegel(0, 0, type); if (geb) t.geb = { id: geb, af: true }; kleed(t); zetDier(t, null); P.aarde.mesh.visible = P.wolk.mesh.visible = false;
+    const t = maakTegel(0, 0, type); if (geb) t.gebs.push(maakGeb(geb, 0, true)); kleed(t); zetDier(t, null); P.aarde.mesh.visible = P.wolk.mesh.visible = false;
     const w = [...molens.values()][0]; if (w) w.rotation.z = .5;
-    cam.position.set(1.6, geb ? 2.7 : 3.5, 4.6); cam.lookAt(0, geb ? .22 : .12, geb ? -.1 : 0); cam.fov = geb ? 17 : 23; cam.updateProjectionMatrix(); vulPools(0, 0, 9); renderer.render(scene, cam);
-    const x = c.getContext('2d'); x.clearRect(0, 0, n, n); x.drawImage(doek, 0, 0); beelden[id] = c.toDataURL(); ruim(t); zetSpeciaal(molens, t, null); zetSpeciaal(vuren, t, null); rokers.clear();
+    cam.position.set(1.6, geb ? 2.7 : 3.5, 4.6); cam.lookAt(0, geb ? .16 : .12, geb ? -.48 : 0); cam.fov = geb ? 10 : 23; cam.updateProjectionMatrix(); vulPools(0, 0, 9); renderer.render(scene, cam);
+    const x = c.getContext('2d'); x.clearRect(0, 0, n, n); x.drawImage(doek, 0, 0); beelden[id] = c.toDataURL(); ruim(t); wisSpeciaal(t); rokers.clear();
   };
-  TYPES.forEach(t => schiet(t, t)); Object.keys(era.recepten).forEach(g => schiet(g, 'weide', g)); P.aarde.mesh.visible = P.wolk.mesh.visible = true; proef = false;
+  TYPES.forEach(t => { schiet(t, t); era.mengsels[t]?.forEach(m => schiet(t + '+' + m, t + '+' + m)); }); Object.keys(era.recepten).forEach(g => schiet(g, 'weide', g)); P.aarde.mesh.visible = P.wolk.mesh.visible = true; proef = false;
 }
 
 // ---------- bewaren
@@ -240,16 +260,15 @@ function veranderd() { if (!laden && !proef) vuil = true; }
 const allesBewaren = () => ({ ...bewaar(), klok: af(klok), stand, geluid: geluid.aan, zelf: $('i-zelf').checked });
 function schrijf() { vuil = false; try { localStorage.setItem(OPSLAG, JSON.stringify(allesBewaren())); } catch { } }
 function opties(d) { if (d.stand in TIJDNAAM) stand = d.stand; klok = getal(d.klok ?? .1, 0, .999); if (typeof d.geluid === 'boolean') geluid.aan = d.geluid; if (typeof d.zelf === 'boolean') $('i-zelf').checked = d.zelf; }
-function opnieuw(d) { bewoners.splice(0).forEach(b => b.weg()); vallend.length = stapel.length = 0; $('b-terug').disabled = true; const ok = laad(d); werkBewonersBij(); return ok; }
+function opnieuw(d) { bewoners.splice(0).forEach(b => b.weg()); vallend.length = stapel.length = 0; $('b-terug').disabled = true; const ok = laad(d); werkBewonersBij(); toonHand(); return ok; }
 
 function knoppen() {
   $('voorraad').innerHTML = [...MATS, 'bewoners'].map(m => `<li id="v-${m}" title="${era.materialen[m]?.naam || 'Bewoners'}" aria-label="${era.materialen[m]?.naam || 'Bewoners'}">${mic(m)}<span>0</span></li>`).join('');
-  $('p-natuur').innerHTML = TYPES.map(t => `<button type="button" data-t="${t}"><img alt="" src="${beelden[t]}">${era.tegels[t].naam}</button>`).join('') + `<button type="button" data-t="verras"><span class="dobbel">${ic('dobbel')}</span>Verras me</button>`;
   $('mats').innerHTML = MATS.map(m => `<button type="button" data-m="${m}">${mic(m)}${era.materialen[m].naam}</button>`).join('');
   for (const [b, i] of [['links', 'links'], ['rechts', 'rechts'], ['thuis', 'thuis'], ['terug', 'terug'], ['boek', 'boek'], ['menu', 'menu']]) $('b-' + b).innerHTML = ic(i);
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; geluid.start();
-    if (b.dataset.t) kiesTegel(b.dataset.t); if (b.dataset.stand) zetStand(b.dataset.stand);
+    if (b.dataset.stand) zetStand(b.dataset.stand);
     if (b.dataset.m) { mix.has(b.dataset.m) ? mix.delete(b.dataset.m) : mix.add(b.dataset.m); toonRecept(); }
     if (b.classList.contains('dicht')) b.closest('dialog').close();
   });
@@ -265,7 +284,7 @@ function knoppen() {
   $('b-kopie').onclick = async () => { const s = btoa(JSON.stringify(allesBewaren())); try { await navigator.clipboard.writeText(s); zeg('Code gekopieerd.'); } catch { $('i-code').value = s; $('i-code').select(); zeg('Kopiëren mocht niet. De code staat nu in het vak.'); } };
   $('b-open').onclick = () => { let d; try { d = JSON.parse(atob($('i-code').value.trim())); } catch { } const oud = allesBewaren(); if (d && opnieuw(d)) { opties(d); toonTijd(); toonGeluid(); schrijf(); naarKamp(); $('i-code').value = ''; $('d-menu').close(); melding('Welkom in deze wereld'); } else { if (!tegels.size) opnieuw(oud); werkBewonersBij(); zeg('Deze code klopt niet. Controleer of je hem helemaal hebt gekopieerd.'); } };
   $('b-nieuw').onclick = () => { if (!zeker) { zeker = 1; $('b-nieuw').textContent = 'Ja, opnieuw beginnen'; zeg('Je huidige wereld verdwijnt dan. Kopieer eerst de code als je hem wilt houden.'); return; } opnieuw(beginwereld()); schrijf(); naarKamp(); $('d-menu').close(); };
-  zetStand('natuur'); kiesTegel('bos'); toonRecept(); toonTijd(); toonGeluid();
+  zetStand('natuur'); toonRecept(); toonTijd(); toonGeluid();
 }
 
 // ---------- sfeer: rook, wolken, vuurvliegjes, vogels
@@ -276,8 +295,8 @@ vonk.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Arra
 for (let i = 0; i < 5; i++) { const v = new THREE.Mesh(DIER.vogel, new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xfffaf0 })); v.position.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * .4, 0, -Math.ceil(i / 2) * .35); vlucht.add(v); } vlucht.visible = false; scene.add(vlucht);
 const om = (v, m, w) => ((v - m + w / 2) % w + w) % w + m - w / 2;
 function sfeer(dt, tijd) {
-  if ((rookT -= dt) < 0) { rookT = .16; const l = [...rokers].filter(t => Math.hypot(t.x - doelC.x, t.z - doelC.z) < 18), t = l[Math.floor(Math.random() * l.length)]; if (t && pluimen.length < 70) { const [x, y, z] = GEBOUW[t.geb.id].rook; pluimen.push({ s: plaats(P.rook, t.x + x, y, t.z + z, { s: .01 }), u: 0, d: Math.random() }); } }
-  for (let i = pluimen.length; i--;) { const p = pluimen[i]; p.u += dt / 3.2; if (p.u >= 1) { P.rook.weg(p.s.id); pluimen.splice(i, 1); continue; } p.s.y += dt * .22; p.s.x += dt * (.05 + p.d * .06); p.s.s = Math.sin(p.u * Math.PI) * (.6 + p.u * .9); zet(p.s); }
+  if ((rookT -= dt) < 0) { rookT = .16; const l = [...rokers].filter(t => Math.hypot(t.x - doelC.x, t.z - doelC.z) < 18), t = l[Math.floor(Math.random() * l.length)]; if (t?.rook.length && pluimen.length < 70) { const [x, y, z] = t.rook[Math.floor(Math.random() * t.rook.length)]; pluimen.push({ s: plaats(P.rook, t.x + x, y, t.z + z, { s: .01 }), u: 0, d: Math.random() }); } }
+  for (let i = pluimen.length; i--;) { const p = pluimen[i]; p.u += dt / 3.2; if (p.u >= 1) { P.rook.weg(p.s.id); pluimen.splice(i, 1); continue; } p.s.y += dt * .22; p.s.x += dt * (.05 + p.d * .06); p.s.s = Math.sin(p.u * Math.PI) * (.4 + p.u * .65); zet(p.s); }
   for (const w of wolken) { w.x += dt * .12; w.s.x = om(w.x, doelC.x, 70); w.s.z = om(w.z, doelC.z, 70); zet(w.s); }
   MATwolk.opacity = .5 - nacht * .3;
   vonk.material.opacity = nacht * .95;
@@ -285,7 +304,7 @@ function sfeer(dt, tijd) {
   if ((vogelT -= dt) < 0) { vogelT = 7 + Math.random() * 13; nacht < .4 ? geluid.vogel() : geluid.uil(); if (vlieg < 0 && nacht < .4 && Math.random() < .5) { vlieg = 0; vlucht.rz = (Math.random() - .5) * 14; vlucht.ox = doelC.x; vlucht.oz = doelC.z; } }
   if (vlieg >= 0) { vlieg += dt / 16; vlucht.visible = vlieg < 1; vlucht.position.set(vlucht.ox - 26 + vlieg * 52, 3.4, vlucht.oz + vlucht.rz + Math.sin(vlieg * 5) * 2); vlucht.rotation.y = Math.PI / 2; vlucht.children.forEach((v, i) => v.scale.set(.55 + .45 * Math.abs(Math.sin(tijd * 6 + i)), 1, 1)); if (vlieg >= 1) vlieg = -1; }
   for (const m of molens.values()) m.rotation.z -= dt * .8;
-  for (const v of vuren.values()) v.scale.set(1 + Math.sin(tijd * 9) * .1, 1 + Math.sin(tijd * 13) * .18, 1);
+  for (const v of vuren.values()) { const s = v.userData.s; v.scale.set(s * (1 + Math.sin(tijd * 9) * .1), s * (1 + Math.sin(tijd * 13) * .18), s); }
 }
 
 // ---------- hoofdlus
@@ -305,10 +324,10 @@ function lus(nu) {
 function start(warm) {
   maakBeelden(); knoppen(); let d = warm?.v ? warm : null; if (!d) try { d = JSON.parse(localStorage.getItem(OPSLAG)); } catch { }
   if (d && laad(d)) opties(d); else laad(beginwereld());
-  toonTijd(); toonGeluid(); maat(); werkBewonersBij(); toonVoorraad(); addEventListener('resize', maat);
+  toonTijd(); toonGeluid(); maat(); werkBewonersBij(); toonVoorraad(); toonHand(); addEventListener('resize', maat);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { schrijf(); geluid.ctx?.suspend(); } else if (geluid.aan) geluid.ctx?.resume(); }); addEventListener('pagehide', schrijf);
   requestAnimationFrame(lus); $('laadt').classList.add('klaar'); setTimeout(() => $('laadt').remove(), 800);
-  if (!d) setTimeout(() => melding('Kies een tegel en tik op een open plek aan de rand'), 1200);
+  if (!d) setTimeout(() => melding('Tik op een open plek om je tegel neer te leggen'), 1200);
   hot?.snapshot?.(allesBewaren);
 }
 const hot = window.claude?.hot;

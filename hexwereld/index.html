@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Stille hoek</title>
-<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands. Je legt eindeloos weides, bossen, water, akkers en bergen aan, terwijl kleine bewoners bomen kappen, steen hakken en huisjes bouwen. Low-poly wereld met dag en nacht, dieren en een boekje met ontdekkingen. Relaxed hexagon tile builder, cozy village game, in de geest van Dorfromantik.">
+<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands. Je krijgt steeds een willekeurige tegel (weide, bos, rivier, strand, berg) en legt die aan je wereld. Een driehoek geeft een upgrade, vijf dezelfde een supertegel, terwijl kleine bewoners bomen kappen, steen hakken en huisjes bouwen. Low-poly wereld met dag en nacht, dieren en een boekje met ontdekkingen. Relaxed hexagon tile builder, cozy village game, in de geest van Dorfromantik.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="stijl.css">
@@ -31,18 +31,22 @@
 
 <section id="lade" aria-label="Bouwen">
   <div id="standen">
-    <button type="button" data-stand="natuur">Natuur</button>
+    <button type="button" data-stand="natuur">Tegel leggen</button>
     <button type="button" data-stand="bouwen">Bouwen</button>
     <button type="button" data-stand="weg">Weghalen</button>
     <button type="button" id="b-terug" aria-label="Ongedaan maken" title="Ongedaan maken (Ctrl+Z)"></button>
   </div>
-  <div id="p-natuur"></div>
+  <div id="p-natuur">
+    <img id="h-beeld" alt="" width="104" height="104">
+    <div><strong id="h-naam"></strong><p id="h-drie"></p><p id="h-vijf"></p></div>
+    <figure><img id="h-straks" alt="" width="60" height="60"><figcaption>Hierna</figcaption></figure>
+  </div>
   <div id="p-bouwen" hidden>
     <div id="mats" role="group" aria-label="Combineer materialen"></div>
     <img id="r-beeld" alt="" width="84" height="84">
     <div id="r-tekst"><strong></strong><span></span><p></p></div>
   </div>
-  <p id="p-weg" hidden>Tik op een gebouw of tegel om die weg te halen. Materiaal van een gebouw krijg je terug.</p>
+  <p id="p-weg" hidden>Tik op een gebouw om het weg te halen. Je krijgt het materiaal terug.</p>
 </section>
 
 <dialog id="d-boek"><h2 tabindex="-1" autofocus>Ontdekkingen</h2><p id="boek-stand"></p><ul id="boek"></ul><button type="button" class="dicht">Sluiten</button></dialog>
@@ -55,6 +59,8 @@
   <textarea id="i-code" rows="2" spellcheck="false"></textarea>
   <div class="rij"><button type="button" id="b-open">Open deze wereld</button><button type="button" id="b-nieuw">Nieuwe wereld</button></div>
   <p id="menu-stand" role="status"></p>
+  <h3>Tegels</h3>
+  <p>Je krijgt steeds een tegel. Een gouden plek betekent dat hij daar een driehoek of een groep van vijf maakt. Een tegel met twee delen telt voor allebei mee.</p>
   <h3>Besturing</h3>
   <p>Sleep om te bewegen, knijp of scroll om te zoomen. Draai met twee vingers, de rechtermuisknop of Q en E.</p>
   <button type="button" class="dicht">Sluiten</button></dialog>

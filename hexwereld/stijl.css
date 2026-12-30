@@ -29,14 +29,14 @@ nav button:hover,#zicht button:hover,.rij button:hover,.dicht:hover{background:v
 #standen button[aria-pressed=true]{background:var(--den2);color:var(--mint)}
 #standen #b-terug{margin-left:auto;padding:0 10px}
 #standen #b-terug:disabled{opacity:.35;cursor:default}
-#p-natuur{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-#p-natuur button{padding:0 0 5px;border-radius:16px;font-size:14px;line-height:1.1;display:grid;justify-items:center;align-content:start}
-#p-natuur img,#p-natuur .dobbel{width:100%;max-width:74px;aspect-ratio:1;object-fit:contain;transition:transform .15s}
-#p-natuur .dobbel{padding:22%;color:var(--zon)}.dobbel svg{width:100%;height:100%}
-#p-natuur button:hover img{transform:translateY(-3px)}
-#p-natuur button[aria-pressed=true]{background:var(--zon);color:var(--den)}
 #mats button[aria-pressed=true]{background:#37745a;box-shadow:inset 0 0 0 3px var(--zon)}
-#p-natuur button[aria-pressed=true] .dobbel{color:var(--den)}
+#p-natuur{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:14px;align-items:center;min-height:92px}
+#p-natuur img{display:block;object-fit:contain}
+#h-beeld{width:104px;height:92px;object-fit:cover!important}
+#p-natuur strong{font-weight:600;font-size:22px;line-height:1.1}
+#p-natuur p{margin:2px 0 0;font-size:15px;line-height:1.3}
+#p-natuur figure{margin:0;text-align:center;font-size:14px;color:var(--zacht);padding-left:12px}
+#h-straks{width:60px;height:60px}
 #p-bouwen{display:grid;grid-template-columns:auto 84px minmax(0,1fr);gap:12px;align-items:center;min-height:92px}
 #mats{display:flex;gap:6px}
 #mats button{width:62px;min-height:74px;border-radius:16px;background:var(--den2);display:grid;justify-items:center;align-content:center;gap:4px;font-size:14px}
@@ -66,8 +66,8 @@ textarea{width:100%;font:16px/1.3 inherit;font-family:inherit;border:0;border-ra
  header h1{font-size:22px}#voorraad li{padding:2px 4px;gap:3px;font-size:15px}#voorraad .mat{width:18px;height:18px}
  header,nav{top:10px}header{left:12px}nav,#zicht{right:12px}nav{gap:4px}#zicht{top:62px}
  #lade{bottom:8px;padding:6px 8px 8px}
- #p-natuur{gap:0}#p-natuur button{font-size:13px;letter-spacing:-.03em;border-radius:12px}
- #standen button{padding:0 12px}
+ #standen button{padding:0 11px}
+ #p-natuur{grid-template-columns:84px minmax(0,1fr) auto;gap:8px}#h-beeld{width:84px;height:80px}#p-natuur p{font-size:14px}#p-natuur figure{padding-left:0}#h-straks{width:48px;height:48px}
  #p-bouwen{grid-template-columns:72px minmax(0,1fr);gap:4px 10px}
  #mats{grid-column:1/-1}#mats button{flex:1;min-height:46px;grid-auto-flow:column;align-items:center;justify-content:center;gap:8px}#mats .mat{width:24px;height:24px}
  #r-beeld{width:72px;height:72px}
