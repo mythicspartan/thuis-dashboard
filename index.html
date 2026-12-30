@@ -496,10 +496,12 @@
      "apparaten op je lokale netwerk"; lukt http niet, dan wordt Homey's eigen https-adres (a-b-c-d.homey.homeylocal.com) geprobeerd. */
   const ipOnly = ip => String(ip || '').replace(/^https?:\/\//, '').replace(/\/+$/, '').trim();
   const homeyUrls = ip => { const h = ipOnly(ip), out = ['http://' + h]; if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) out.push('https://' + h.replace(/\./g, '-') + '.homey.homeylocal.com'); return out; };
-  const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
+  /* homeylocal.com heeft internet nodig om gevonden te worden: valt een adres een paar keer weg, dan tijdelijk het andere proberen */
+  let baseSwap = false, baseMiss = 0;
+  const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-30.1';
+  var APP_VER = '2026-12-30.2';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -509,13 +511,16 @@
       go();
     }).catch(() => {});
   }
+  /* bewaar het dashboard op de tablet, zodat het na een herstart ook zonder internet opent (sw.js) */
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !isClaude) { navigator.serviceWorker.register('sw.js').catch(() => {}); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
   setTimeout(checkUpd, 8e3); setInterval(checkUpd, 3 * 60e3);
   async function api(path, opt = {}) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), opt.ms || 5000);
     try {
       const r = await fetch(base() + '/api' + path, { ...opt, signal: ctl.signal, targetAddressSpace: 'local',
-        headers: { 'Authorization': 'Bearer ' + cfg.key, 'Content-Type': 'application/json' } });
+        headers: { 'Authorization': 'Bearer ' + cfg.key, 'Content-Type': 'application/json' } }).catch(e => { if (++baseMiss >= 3) { baseMiss = 0; baseSwap = !baseSwap; } throw e; });
+      baseMiss = 0;
       if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; e.body = await r.text().catch(() => ''); throw e; }
       const txt = await r.text();
       return txt ? JSON.parse(txt) : null;
