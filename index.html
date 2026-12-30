@@ -516,7 +516,7 @@
     try {
       const r = await fetch(base() + '/api' + path, { ...opt, signal: ctl.signal, targetAddressSpace: 'local',
         headers: { 'Authorization': 'Bearer ' + cfg.key, 'Content-Type': 'application/json' } });
-      if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; e.body = await r.text().catch(() => ''); throw e; }
       const txt = await r.text();
       return txt ? JSON.parse(txt) : null;
     } finally { clearTimeout(t); }
@@ -2524,7 +2524,7 @@
       if (!a || !a.answerSdp) throw new Error('geen antwoord');
       L.sid = a.streamId || null; L.ka = Date.now();
       await pc.setRemoteDescription({ type: 'answer', sdp: a.answerSdp });
-    } catch (e) { if (L.pc === pc) liveFail(L, e.status === 401 || e.status === 403 ? 'De Homey-sleutel mag geen camera’s bekijken' : e.status >= 500 ? 'De camera geeft geen bruikbaar beeld. Staat hij aan en op H.264?' : 'Camera niet bereikbaar, ik probeer het opnieuw…'); }
+    } catch (e) { if (L.pc === pc) liveFail(L, e.status === 401 || e.status === 403 ? 'De Homey-sleutel mag geen camera’s bekijken' : /codecs not matched/.test(e.body || '') ? (/H265/.test(e.body) ? 'De camera zendt uit in H.265 en deze browser kan dat niet tonen. Zet de camera op H.264 of gebruik de stream /live/ch1.' : 'Deze browser kan het videoformaat van de camera niet tonen.') : e.status >= 500 ? 'De camera geeft geen beeld. Staat hij aan en klopt het adres in Homey?' : 'Camera niet bereikbaar, ik probeer het opnieuw…'); }
   }
   async function liveCheck(c, L) {
     const pc = L.pc, now = Date.now(); if (!pc || !L.sid && now - L.t0 < 25e3) return;
