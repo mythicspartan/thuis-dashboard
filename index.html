@@ -384,6 +384,7 @@
   .wxh{display:flex;gap:6px;margin-top:auto;min-width:0}.wxh>div{flex:1;min-width:0;text-align:center;background:rgba(var(--w),.06);border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;font-size:12px;color:var(--muted)}
   .wxh b{font-size:24px;font-weight:400}.wxh .tp{color:var(--text);font-size:16px;font-weight:600}.wxh i{font-style:normal;color:#6bb7ff}
   .camw{flex:1;min-height:0;border-radius:12px;overflow:hidden;background:#000}.camimg{width:100%;height:100%;object-fit:contain;display:block}
+  .ptz{position:absolute;inset:0;pointer-events:none}.ptz button{position:absolute;pointer-events:auto;width:56px;height:56px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:22px;line-height:1}.ptz button:active{background:rgba(255,255,255,.35)}.ptz.busy button{opacity:.4}.ptz .l{left:10px;top:calc(50% - 28px)}.ptz .r{right:10px;top:calc(50% - 28px)}.ptz .u{top:10px;left:calc(50% - 28px)}.ptz .d{bottom:10px;left:calc(50% - 28px)}
   .camw{position:relative}.camst{position:absolute;left:8px;top:8px;right:8px;display:flex;pointer-events:none}.camst span{background:rgba(0,0,0,.65);color:#fff;border-radius:10px;padding:4px 10px;font-size:13px;line-height:1.35}.camst.live span{background:#c62828;font-weight:600}
   .pager{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:-4px 0 10px}.pager .chip{min-height:34px;padding:5px 14px;font-size:14px}
   .hcv.slL{animation:slL .28s ease-out}.hcv.slR{animation:slR .28s ease-out}
@@ -501,7 +502,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-30.2';
+  var APP_VER = '2026-12-30.3';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -2546,9 +2547,22 @@
     livePaint();
   }
   setInterval(liveTick, 1000);
+  /* camera draaien: het dashboard schrijft {dev, dir, n} in Logic-variabele CAM_REQ, de flow 'Dashboard – camera bewegen' stuurt de camera
+     een klein stukje en schrijft {done: n, ok, msg} terug. Eén stap per tik; tikken tijdens een beweging worden genegeerd. */
+  async function camMove(c, dir) {
+    if (camMove.busy) return; camMove.busy = true; const z = $('ptz'); if (z) z.classList.add('busy');
+    try {
+      let id = S.camVar; if (!id) { const vs = await api('/manager/logic/variable/'); const v = Object.values(vs || {}).find(x => x.name === 'CAM_REQ'); if (v) { id = S.camVar = v.id; save(); } }
+      if (!id) return toast('Variabele CAM_REQ niet gevonden op je Homey', 5000);
+      const res = await mpSend(id, { dev: c.id, dir, n: Date.now() });
+      if (!res) toast('Verzoek niet doorgegeven (rechten op Logic?)', 5000); else if (res.pending) toast('De cameraflow op Homey reageert niet', 5000); else if (!res.ok) toast('Camera bewegen lukt niet' + (res.msg ? ': ' + res.msg : ''), 5000);
+    } catch (e) { if (e.status === 404) { delete S.camVar; save(); } toast('Mislukt' + (e.status ? ' (fout ' + e.status + ')' : ' (Homey niet bereikbaar)'), 5000); }
+    finally { camMove.busy = false; const z = $('ptz'); if (z) z.classList.remove('busy'); }
+  }
   function openCam(id) {
     const c = cams.find(x => x.id === id), ov = $('ovBell'); if (!camSeen(c)) return;
-    clearTimeout(openBell.t); $('sheetBell').style.maxWidth = '1100px'; $('sheetBell').innerHTML = `<h3>📷 ${esc(c.name)}</h3><div style="height:65vh;display:flex">${camImg(c)}</div><div class="actions"><button class="btn primary" id="bellX">Sluiten</button></div>`;
+    clearTimeout(openBell.t); $('sheetBell').style.maxWidth = '1100px'; $('sheetBell').innerHTML = `<h3>📷 ${esc(c.name)}</h3><div style="height:65vh;display:flex;position:relative">${camImg(c)}${c.vid ? `<div class="ptz" id="ptz">${[['u', '▲', 'omhoog'], ['l', '◀', 'naar links'], ['r', '▶', 'naar rechts'], ['d', '▼', 'omlaag']].map(([d, i, t]) => `<button class="${d}" data-dir="${d}" aria-label="Camera ${t}">${i}</button>`).join('')}</div>` : ''}</div><div class="actions"><button class="btn primary" id="bellX">Sluiten</button></div>`;
+    if ($('ptz')) $('ptz').onclick = e => { const b = e.target.closest('[data-dir]'); if (b) camMove(c, b.dataset.dir); };
     $('bellX').onclick = () => ov.classList.remove('show'); ov.classList.add('show'); if (c.vid) liveTick(); else camPull(c);
   }
   const camImg = c => c.vid ? `<div class="camw"><video class="camimg" data-live="${esc(c.id)}" autoplay muted playsinline></video><div class="camst ${live[c.id] && live[c.id].on ? 'live' : ''}" data-livest="${esc(c.id)}"><span>${esc(liveTxt(live[c.id]))}</span></div></div>` : `<div class="camw"><img class="camimg" data-cam="${esc(c.id)}" alt="Camerabeeld" ${camCache[c.id] ? `src="${camCache[c.id]}"` : ''}></div>`;
