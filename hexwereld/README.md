@@ -25,3 +25,9 @@ Open `index.html` in een browser. Er is geen buildstap of server nodig.
 ## Punten en projecten
 
 Elke passende zijde geeft punten voor die soort (`telPunten` in `wereld.js`); groepen verbinden geeft een bonus. Met de punten koop je een prestigeproject (`projecten` in `data.js`, vormen in `PROJECT`) op een vrije driehoek van die soort.
+
+## Verhaal
+
+Bij het openen kies je Eindeloos of Verhaal. De hoofdstukken staan in `missies` in `data.js`: aantal tegels, sterrendoel, extra opdracht, welke tegels je krijgt en het beginland. Sterren zijn alle punten die je in dat hoofdstuk verdient; uitgeven aan projecten kost geen sterren. Extra tegels krijg je alleen voor de eerste supertegel en het eerste project van een soort, anders raken de tegels nooit op.
+
+Bewaard in de browser: `stille-hoek-1` (eindeloos), `stille-hoek-1-missie` (lopend hoofdstuk), `stille-hoek-1-verhaal` (beste scores).

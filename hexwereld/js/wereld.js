@@ -341,9 +341,11 @@ function plek(q, r) {
 
 // De hand: je krijgt steeds een tegel uit een geschudde zak, en ziet welke erna komt.
 let hand = [], zak = [], punten = {};
+let missie = null; // null in de eindeloze modus, anders { id, over, sterren, klaar }
+const missieInfo = () => era.missies.find(m => m.id === missie?.id);
 function vulHand() {
   while (hand.length < 3) {
-    if (!zak.length) { zak = TYPES.flatMap(t => Array.from({ length: era.tegels[t].zak }, () => { const m = era.mengsels[t]; return m && Math.random() < era.mengkans ? t + '+' + m[Math.floor(Math.random() * m.length)] : t; })); for (let i = zak.length; i--;) { const j = Math.floor(Math.random() * (i + 1)); [zak[i], zak[j]] = [zak[j], zak[i]]; } }
+    if (!zak.length) { const M = missieInfo(); zak = TYPES.flatMap(t => Array.from({ length: M?.zak ? M.zak[t] || 0 : era.tegels[t].zak }, () => { const m = era.mengsels[t]; return m && Math.random() < (M?.meng ?? era.mengkans) ? t + '+' + m[Math.floor(Math.random() * m.length)] : t; })); for (let i = zak.length; i--;) { const j = Math.floor(Math.random() * (i + 1)); [zak[i], zak[j]] = [zak[j], zak[i]]; } }
     hand.push(zak.shift());
   }
 }
@@ -381,7 +383,7 @@ const kansen = [];
 function toonKansen() {
   kansen.splice(0).forEach(s => s.pool.weg(s.id));
   if (modus === 'project') { if (punten[project] >= projectKost(project)) for (const p of projectPlekken(project)) kansen.push(plaats(P.kans, p.x, .05, p.z, { s: .5 })); return; }
-  if (modus === 'natuur') for (const k of open.keys()) { const [q, r] = k.split(',').map(Number); if (kansOp(q, r, hand[0])) { const [x, z] = midden(q, r); kansen.push(plaats(P.kans, x, -.015, z)); } }
+  if (modus === 'natuur' && !(missie && !missie.over)) for (const k of open.keys()) { const [q, r] = k.split(',').map(Number); if (kansOp(q, r, hand[0])) { const [x, z] = midden(q, r); kansen.push(plaats(P.kans, x, -.015, z)); } }
 }
 
 // Opslaan: [q, r, type, extra?]
@@ -432,7 +434,7 @@ function laad(d) {
   laden = false; veranderd();
   return true;
 }
-const beginwereld = () => ({ v: 1, voorraad: era.voorraad, gevonden: ['hut'], hand: era.eerst, tegels: era.start.map(([q, r, t, g]) => g ? [q, r, t, { H: g.map((id, p) => [id, p, 1, {}]) }] : [q, r, t]) });
+const beginwereld = (start = era.start, hand = era.eerst) => ({ v: 1, voorraad: era.voorraad, gevonden: ['hut'], hand, tegels: start.map(([q, r, t, g]) => g ? [q, r, t, { H: g.map((id, p) => [id, p, 1, {}]) }] : [q, r, t]) });
 
 // Rustige teruggroei, een keer per seconde
 function groei(s) {
