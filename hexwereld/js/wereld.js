@@ -28,14 +28,19 @@ const tel = (t, type) => buren(t).filter(b => is(b, type)).length;
 const opVoor = (t, soort) => t.type === soort ? t.op : t.deel === soort && t.op2;
 // Een gemengde tegel heeft zijn tweede deel op drie zijden naast elkaar, vanaf zijde rot.
 const zijde = (x, z) => { let b = 0, m = -9; RAND.forEach(([a, c], d) => { const v = a * x + c * z; if (v > m) { m = v; b = d; } }); return b; };
+// Welke soort ligt er aan zijde d?
+const zijSoort = (t, d) => t.super || (t.deel && t.deel !== 'rivier' && (d - t.rot + 6) % 6 < 3 ? t.deel : t.type);
+// Hoekpunt tussen zijde d en d+1; daar komen drie tegels samen.
+const punt = d => [(RAND[d][0] + RAND[(d + 1) % 6][0]) * 2 / 3, (RAND[d][1] + RAND[(d + 1) % 6][1]) * 2 / 3];
+const zelfdeProject = (a, b) => !!a.pr && !!b?.pr && a.pr.id === b.pr.id;
 const inDeel = (t, x, z) => (zijde(x, z) - t.rot + 6) % 6 < 3;
 function besteRot(t) {
   const nb = buren(t); let beste = 5, m = -1;
-  for (const rot of [5, 0, 1, 2, 3, 4]) { let s = 0; nb.forEach((b, d) => { if (is(b, (d - rot + 6) % 6 < 3 ? t.deel : t.type)) s++; }); if (s > m) { m = s; beste = rot; } }
+  for (const rot of [5, 0, 1, 2, 3, 4]) { let s = 0; nb.forEach((b, d) => { if (b && zijSoort(b, (d + 3) % 6) === zijSoort({ ...t, rot }, d)) s++; }); if (s > m) { m = s; beste = rot; } }
   return beste;
 }
 
-const maakTegel = (q, r, type) => ({ q, r, k: sleutel(q, r), type: delen(type)[0], deel: delen(type)[1] || null, rot: 5, rl: [], trees: null, groei: 1, gebs: [], super: null, op: false, op2: false, spoor: [0, 0, 0, 0, 0, 0], slots: [], ...(([x, z]) => ({ x, z }))(midden(q, r)) });
+const maakTegel = (q, r, type) => ({ q, r, k: sleutel(q, r), type: delen(type)[0], deel: delen(type)[1] || null, rot: 5, rl: [], trees: null, groei: 1, gebs: [], super: null, pr: null, op: false, op2: false, spoor: [0, 0, 0, 0, 0, 0], slots: [], ...(([x, z]) => ({ x, z }))(midden(q, r)) });
 // Rustpunt op een tegel, en de route van daar naar een rand.
 const RADIAAL = d => d * Math.PI / 3;
 const omheen = t => t.super || t.type === 'berg';
@@ -47,7 +52,7 @@ function naarRand(t, d) {
   return p;
 }
 const SPOOR = 10; // zo vaak gelopen voordat er een pad zichtbaar is
-const lijnstukken = t => t.spoor.flatMap((n, d) => n < SPOOR ? [] : naarRand(t, d).slice(1).map((p, i) => [naarRand(t, d)[i], p]));
+const lijnstukken = t => t.spoor.flatMap((n, d) => n < SPOOR || zelfdeProject(t, buur(t, d)) ? [] : naarRand(t, d).slice(1).map((p, i) => [naarRand(t, d)[i], p]));
 function bijPad(st, x, z, m = .17) {
   return st.some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - u * dx, z - a[1] - u * dz) < m; });
 }
@@ -55,7 +60,7 @@ function bijPad(st, x, z, m = .17) {
 // Zes bouwplekken in de hoeken, precies tussen de paden door. Een gewone weide heeft er vier.
 const HOEK = [[0, -1], [.866, -.5], [-.866, -.5], [.866, .5], [-.866, .5], [0, 1]];
 const plekPunt = (p, r = .6) => [HOEK[p][0] * r, HOEK[p][1] * r];
-const vrijePlekken = t => t.type !== 'weide' || t.super ? [] : [0, 1, 2, 3, 4, 5].slice(0, t.op || t.deel ? 6 : 4).filter(p => !t.deel || [-.3, .3].every(s => !inDeel(t, HOEK[p][0] - HOEK[p][1] * s, HOEK[p][1] + HOEK[p][0] * s))).filter(p => !t.gebs.some(g => g.p === p));
+const vrijePlekken = t => t.type !== 'weide' || t.super ? [] : [0, 1, 2, 3, 4, 5].slice(0, t.op || t.deel ? 6 : 4).filter(p => !t.deel || [-.3, .3].every(s => !inDeel(t, HOEK[p][0] - HOEK[p][1] * s, HOEK[p][1] + HOEK[p][0] * s))).filter(p => !t.pr || Math.hypot(...punt(t.pr.v).map((v, i) => v - HOEK[p][i] * .6)) > .75).filter(p => !t.gebs.some(g => g.p === p));
 const heeft = (t, id) => t.gebs.some(g => g.id === id && g.af);
 const maakGeb = (id, p, klaar = false) => ({ id, p, af: klaar, in: Object.fromEntries(Object.keys(era.recepten[id]?.kost || {}).map(m => [m, 0])), onderweg: {} });
 
@@ -64,11 +69,11 @@ const driehoek = (q, r, type) => { const z = d => is(tegels.get(sleutel(q + DIRS
 function groep(t, soort) { const g = new Set([t]); for (const a of g) for (const b of buren(a)) if (is(b, soort)) g.add(b); return [...g]; }
 
 // Rivieren lopen als een lijn door: elke riviertegel kiest hooguit twee verbindingen.
-function verbindRivier(t) {
+function verbindRivier(t, alleenKijken) {
   if (is(t, 'rivier')) DIRS.map((_, d) => d).sort((a, b) => (buur(t, a)?.rl.length ?? 9) - (buur(t, b)?.rl.length ?? 9)).forEach(d => {
-    const b = buur(t, d); if (t.rl.length < 2 && is(b, 'rivier') && b.rl.length < 2 && !t.rl.includes(d)) { t.rl.push(d); b.rl.push((d + 3) % 6); }
+    const b = buur(t, d); if (t.rl.length < 2 && is(b, 'rivier') && b.rl.length < 2 && !t.rl.includes(d)) { t.rl.push(d); if (!alleenKijken) b.rl.push((d + 3) % 6); }
   });
-  for (const x of [t, ...buren(t)]) if (is(x, 'rivier') && x.rl.length < 2) { const d = DIRS.findIndex((_, d) => buur(x, d)?.type === 'water' && !x.rl.includes(d)); if (d >= 0) x.rl.push(d); }
+  for (const x of alleenKijken ? [t] : [t, ...buren(t)]) if (is(x, 'rivier') && x.rl.length < 2) { const d = DIRS.findIndex((_, d) => buur(x, d)?.type === 'water' && !x.rl.includes(d)); if (d >= 0) x.rl.push(d); }
 }
 function rivierLoop(t) {
   const nb = buren(t), w = t.rl;
@@ -89,12 +94,13 @@ function kleed(t) {
   let nu = t.super || t.type;
   const hoofd = nu, tweede = t.super ? null : t.deel, hier = soort => hoofd === soort || tweede === soort ? (nu = soort, true) : false;
   const droog = (x, z) => t.rv.every(p => Math.hypot(p[0] - x, p[1] - z) > .29);
-  const mag = (x, z) => !tweede || (tweede === 'rivier' ? droog(x, z) : inDeel(t, x, z) === (nu === tweede));
+  const PP = t.pr && punt(t.pr.v), vrijVan = (x, z) => !PP || Math.hypot(x - PP[0], z - PP[1]) > .92;
+  const mag = (x, z) => vrijVan(x, z) && (!tweede || (tweede === 'rivier' ? droog(x, z) : inDeel(t, x, z) === (nu === tweede)));
   const zoekPlek = r => { let a = R(0, 6.28); for (let i = 0; i < 14; i++, a += .45) { const x = Math.cos(a) * r, z = Math.sin(a) * r; if (mag(x, z)) return [x, z]; } return null; };
   const variant = ((t.q - t.r) % 3 + 3) % 3; // buren hebben altijd een andere variant
   if (hoofd !== 'bos' && tweede !== 'bos') t.trees = null;
   if (hoofd !== 'akker' && tweede !== 'akker') t.halmen = null;
-  const strooi = (aantal, min, max, f, vrij = .15) => { for (let i = 0, a = R(0, 6.28); i < aantal; i++, a += 2.4) { const r = Math.sqrt(R(min * min, max * max)), x = Math.cos(a) * r, z = Math.sin(a) * r; if (mag(x, z) && !bijPad(pad, x, z, vrij) && !t.gebs.some(g => { const [a, b] = plekPunt(g.p); return Math.hypot(x - a, z - b) < .3; }) && !(t.super && Math.hypot(x, z) < .45)) f(x, z, i); } };
+  const strooi = (aantal, min, max, f, vrij = .15) => { for (let i = 0, a = R(0, 6.28); i < aantal; i++, a += 2.4) { const r = Math.sqrt(R(min * min, max * max)), x = Math.cos(a) * r, z = Math.sin(a) * r; if (mag(x, z) && !bijPad(pad, x, z, vrij) && !t.gebs.some(g => { const [a, b] = plekPunt(g.p); return Math.hypot(x - a, z - b) < .3; })  && !(t.super && Math.hypot(x, z) < .45)) f(x, z, i); } };
   const tint = R(-.018, .018);
   const kleur = kl(era.tegels[hoofd].kleur).offsetHSL(tint * .4, 0, tint);
   const op = t.op = driehoek(t.q, t.r, t.type);
@@ -134,10 +140,10 @@ function kleed(t) {
 
   if (hier('weide')) {
     if (variant === 1 && !t.gebs.length && !t.super) strooi(3, .35, .75, (x, z) => put(P.struik, x, 0, z, { ry: R(0, 6), s: R(.8, 1.3) }));
-    if (variant === 2 && !t.gebs.length && !t.super && !tweede && !pad.length && rnd() < .6) { const a = R(0, 6); put(P.heuvel, Math.cos(a) * .3, -.03, Math.sin(a) * .3, { s: R(.3, .42), ry: a, c: kleur }); }
+    if (variant === 2 && !t.gebs.length && !t.super && !tweede && !t.pr && !pad.length && rnd() < .6) { const a = R(0, 6); put(P.heuvel, Math.cos(a) * .3, -.03, Math.sin(a) * .3, { s: R(.3, .42), ry: a, c: kleur }); }
     strooi(t.gebs.length ? 6 : 9, .15, .82, (x, z, i) => i % 4 === 3 ? put(P.bloem, x, 0, z, { s: R(.7, 1), c: rnd() < .5 ? 0xffffff : 0xffe066 }) : put(P.pol, x, 0, z, { ry: R(0, 6), s: R(.7, 1.2) }));
     if (rnd() < .3 && !t.gebs.length) strooi(1, .4, .7, (x, z) => put(P.kei, x, 0, z, { ry: R(0, 6), s: R(.6, 1.1) }));
-    if (rnd() < .3 && !t.gebs.length && !pad.length && !t.super && !tweede) { const a = R(0, 6), s = put(P.eik, Math.cos(a) * .55, 0, Math.sin(a) * .55, { s: R(.8, 1), ry: a }); s.boompje = 1; }
+    if (rnd() < .3 && !t.gebs.length && !pad.length && !t.super && !tweede && !t.pr) { const a = R(0, 6), s = put(P.eik, Math.cos(a) * .55, 0, Math.sin(a) * .55, { s: R(.8, 1), ry: a }); s.boompje = 1; }
     if (hoofd === 'weide' ? t.gebs.length < 3 : opHier()) dier = t.gebs.length < 2 && tegelsDichtbij(t, 1, b => heeft(b, 'hooiberg')) ? 'schaap' : opHier() ? 'konijn' : null;
   }
   if (hier('bos')) {
@@ -167,7 +173,7 @@ function kleed(t) {
     const ry = Math.floor(rnd() * 3) * Math.PI / 3; t.halmen = [];
     for (let i = -3; i <= 3; i++) {
       const l = 2 * (.86 - Math.abs(i) * .11) * .93, c = Math.cos(ry), s = Math.sin(ry), z = i * .21;
-      if (tweede) { for (let x = -l / 2 + .09; x < l / 2; x += .18) if (mag(x * c + z * s, -x * s + z * c)) put(P.voor, x * c + z * s, 0, -x * s + z * c, { ry, sx: .185, c: i % 2 ? 0xa67843 : 0xb08250 }); }
+      if (tweede || t.pr) { for (let x = -l / 2 + .09; x < l / 2; x += .18) if (mag(x * c + z * s, -x * s + z * c)) put(P.voor, x * c + z * s, 0, -x * s + z * c, { ry, sx: .185, c: i % 2 ? 0xa67843 : 0xb08250 }); }
       else put(P.voor, z * s, 0, z * c, { ry, sx: l, c: i % 2 ? 0xa67843 : 0xb08250 });
       for (let x = -l / 2 + .12; x < l / 2; x += .2) { const wx = x * c + z * s, wz = -x * s + z * c, m = R(.85, 1.15); if (mag(wx, wz) && !bijPad(pad, wx, wz, .1) && !(t.super && Math.hypot(wx, wz) < .5) && !(op && Math.hypot(wx + .3, wz + .3) < .12)) { const h = put(P.graan, wx, .03, wz, { ry: R(0, 6) }); h.maat = m; t.halmen.push(h); } }
     }
@@ -191,7 +197,8 @@ function kleed(t) {
     const c = [0xffffff, 0xf6dcc2, 0xd9e3f2, 0xffffff, 0xe4ecd2, 0xe3d6e6][v], h = 1 + n('berg') * .08;
     // [x, z, breedte, hoogte] per soort: grote top, tweeling, bergrug, tafelberg, rotsheuvels, spitsen
     let toppen = [[[0, -.14, .72, 1], [-.46, .16, .36, .5], [.45, .2, .34, .36]], [[-.28, -.12, .5, .85], [.3, -.06, .48, 1.08], [0, .3, .3, .3]], [[-.5, .1, .36, .55], [-.18, -.08, .44, .9], [.2, -.12, .42, .72], [.52, .02, .32, .45]], [[0, -.1, .66, .78], [.5, .36, .24, .3]], [[-.3, -.22, .42, .42], [.3, -.12, .5, .55], [-.05, .3, .36, .3]], [[-.1, -.2, .3, 1.15], [.28, -.1, .25, .85], [-.42, .02, .24, .62], [.12, .2, .2, .5], [.5, .2, .17, .36]]][v];
-    if (tweede === 'rivier') toppen = toppen.slice(0, 3).map(([, , b, y]) => { const p = zoekPlek(R(.55, .66)); return p && [p[0], p[1], Math.min(.33, b * .7), y * .7]; }).filter(Boolean);
+    if (PP && !tweede) { const a = Math.atan2(-PP[1], -PP[0]), cx = Math.cos(a), cz = Math.sin(a); toppen = toppen.map(([x, z, b, y]) => [cx * (.42 + z * .3) - cz * x * .8, cz * (.42 + z * .3) + cx * x * .8, b * .58, y * .72]); }
+    else if (tweede === 'rivier') toppen = toppen.slice(0, 3).map(([, , b, y]) => { const p = zoekPlek(R(.55, .66)); return p && [p[0], p[1], Math.min(.33, b * .7), y * .7]; }).filter(Boolean);
     else if (tweede) { const a = -RADIAAL(t.rot + (nu === tweede ? 1 : 4)), cx = Math.cos(a), cz = Math.sin(a); toppen = toppen.map(([x, z, b, y]) => [cx * (.42 + z * .3) - cz * x * .75, cz * (.42 + z * .3) + cx * x * .75, b * .58, y * .72]); }
     toppen.forEach(([x, z, b, y], i) => {
       const o = { ry: R(0, 6), sx: b, sy: y * h, sz: b * R(.88, 1), c };
@@ -200,6 +207,7 @@ function kleed(t) {
       else if (v === 5) { put(P.spits, x, 0, z, o); if (sneeuw && i < 3) put(P.top, x, y * h * .72, z, { ...o, sx: b * .3, sz: b * .3, sy: y * h * .3, c: 0xffffff }); }
       else put(sneeuw && i < 2 ? P.sneeuwtop : P.top, x, 0, z, o);
     });
+    toppen = toppen.filter(([x, z, b]) => vrijVan(x, z));
     strooi(5, .55, .84, (x, z) => put(P.kei, x, 0, z, { ry: R(0, 6), s: R(.7, 1.5), c }));
     if (v === 1 || v === 2) strooi(2, .7, .82, (x, z) => put(P.den, x, 0, z, { s: R(.45, .65), ry: R(0, 6) }), .25);
     if (w >= 0) {
@@ -209,6 +217,14 @@ function kleed(t) {
       put(P.val, ux * .87, -.06, uz * .87, { ry: Math.atan2(ux, uz), rx: .75, sx: .2, sz: .26 });
       ontdek('waterval');
     }
+  }
+  // Naden dichtgroeien: gelijke buren vormen samen een bos of bergketen
+  for (let d = 0; d < 3; d++) {
+    const b = nb[d], s = b && zijSoort(t, d); if (!b || zijSoort(b, d + 3) !== s || t.spoor[d] >= SPOOR || zelfdeProject(t, b)) continue;
+    const [x, z] = RAND[d], langs = u => [x - z / .866 * u, z + x / .866 * u];
+    const dicht = p => ![t, b].some(k => k.pr && Math.hypot(p[0] - punt(k.pr.v)[0] - k.x + t.x, p[1] - punt(k.pr.v)[1] - k.z + t.z) < .95);
+    if (s === 'berg') { const c = [0xf4ece0, 0xe6e8ea, 0xf0e2d6][variant]; for (const [u, w, h] of [[R(-.12, .12), .42, R(.55, .8)], [R(.25, .36), .26, R(.3, .45)], [R(-.36, -.25), .26, R(.3, .45)]]) { const p = langs(u); if (dicht(p)) put(P.top, p[0], 0, p[1], { sx: w, sy: h, sz: w * .95, ry: R(0, 6), c }); } }
+    if (s === 'bos') for (const u of [-.3, .02, .32]) { const p = langs(u + R(-.05, .05)); if (dicht(p)) put([P.den, P.eik, P.eik, P.berk][Math.floor(rnd() * 4)], p[0], 0, p[1], { s: R(.7, 1), ry: R(0, 6) }); }
   }
   // Paden, of planken over water
   for (const [a, b] of pad) {
@@ -239,6 +255,10 @@ function kleed(t) {
     const G = SUPER[t.super];
     if (G) { let ry = .3; if (t.super === 'rivier') { const w = rivierLoop(t), a = RAND[w[0]], b = w.length > 1 ? RAND[w[1]] : [0, 0]; ry = Math.atan2(a[0] - b[0], a[1] - b[1]); } put(G.pool, 0, 0, 0, { ry }); if (G.gloed) put(P.gloed, 0, .03, 0, { s: G.gloed }); if (G.rook) t.rook.push(G.rook); }
   }
+  if (PP && t.pr.v < 2) { // een van de drie tegels tekent het project
+    const G = PROJECT[t.pr.soort], y = t.pr.soort === 'water' ? -.09 : 0; put(G.pool, PP[0], y, PP[1], { ry: .2 }); put(P.gloed, PP[0], .05, PP[1], { s: G.gloed });
+    if (G.rad) { zetSpeciaal(molens, t, 7, GEOrad, [PP[0] + G.rad[0], G.rad[1], PP[1]], .2, 1); molens.get(t.k + '/7').userData.v = .22; }
+  }
   t.rook.length ? rokers.add(t) : rokers.delete(t);
   zetDier(t, dier);
 }
@@ -246,7 +266,7 @@ function zetSpeciaal(m, t, plek, geo, p, ry, s) {
   const o = new THREE.Mesh(geo, geo === GEOvuur ? new THREE.MeshBasicMaterial({ vertexColors: true }) : MAT);
   o.position.set(t.x + p[0], p[1], t.z + p[2]); o.rotation.y = ry; o.scale.setScalar(s); o.userData.s = s; o.castShadow = geo !== GEOvuur; scene.add(o); m.set(t.k + '/' + plek, o);
 }
-function wisSpeciaal(t) { for (const m of [molens, vuren]) for (let p = 0; p < 6; p++) { const o = m.get(t.k + '/' + p); if (o) { scene.remove(o); m.delete(t.k + '/' + p); } } }
+function wisSpeciaal(t) { for (const m of [molens, vuren]) for (let p = 0; p < 8; p++) { const o = m.get(t.k + '/' + p); if (o) { scene.remove(o); m.delete(t.k + '/' + p); } } }
 function toonBoom(b) { zet(b.slot, b.slot.f = b.g < .04 ? 0 : boomMaat(b.g)); zet(b.stronk, b.stronk.f = b.g < .45 ? 1 : 0); }
 function toonAkker(t) { if (!t.halmen) return; const c = graanKleur(t.groei, t.rijp).clone(); for (const h of t.halmen) { h.sy = h.maat * (.15 + .85 * t.groei); h.sx = h.sz = .6 + .4 * t.groei; zet(h); verf(h, c); } }
 const som = o => Object.values(o).reduce((a, b) => a + b, 0);
@@ -297,14 +317,14 @@ function beweegDieren(dt, tijd) {
 function draai(o, doel, f) { let v = (doel - o.rotation.y) % 6.283; if (v > Math.PI) v -= 6.283; if (v < -Math.PI) v += 6.283; o.rotation.y += v * Math.min(1, f); }
 
 // Een tegel neerleggen (type = null haalt hem weg); werkt buren en open plekken bij.
-function legTegel(q, r, type, { anim = false, herstel = null } = {}) {
+function legTegel(q, r, type, { anim = false, herstel = null, rot = null } = {}) {
   const k = sleutel(q, r), oud = tegels.get(k);
   if (oud) { for (const d of oud.rl) { const b = buur(oud, d); if (b) b.rl = b.rl.filter(x => x !== (d + 3) % 6); } ruim(oud); zetDier(oud, null); wisSpeciaal(oud); rokers.delete(oud); tegels.delete(k); }
   let t = null;
   if (type) {
     t = maakTegel(q, r, type);
     tegels.set(k, t);
-    if (herstel) pasToe(t, herstel); else if (t.deel) t.rot = besteRot(t);
+    if (herstel) pasToe(t, herstel); else if (t.deel) t.rot = rot ?? besteRot(t);
     if (!herstel?.r) verbindRivier(t);
   }
   if (laden) return t;
@@ -320,14 +340,34 @@ function plek(q, r) {
 }
 
 // De hand: je krijgt steeds een tegel uit een geschudde zak, en ziet welke erna komt.
-let hand = [], zak = [];
+let hand = [], zak = [], punten = {};
 function vulHand() {
-  while (hand.length < 2) {
+  while (hand.length < 3) {
     if (!zak.length) { zak = TYPES.flatMap(t => Array.from({ length: era.tegels[t].zak }, () => { const m = era.mengsels[t]; return m && Math.random() < era.mengkans ? t + '+' + m[Math.floor(Math.random() * m.length)] : t; })); for (let i = zak.length; i--;) { const j = Math.floor(Math.random() * (i + 1)); [zak[i], zak[j]] = [zak[j], zak[i]]; } }
     hand.push(zak.shift());
   }
 }
 // Wat levert deze tegel op deze plek op?
+// Punten voor een nog niet gelegde tegel, per soort: elke passende zijde telt, een grote
+// groep telt extra, groepen verbinden levert een bonus op, en bij een project telt alles dubbel.
+function telPunten(t) {
+  const uit = {}; let verbonden = 0;
+  for (const s of delen(t.deel ? t.type + '+' + t.deel : t.type)) {
+    const passend = buren(t).filter((b, d) => b && (s === 'rivier' ? is(b, s) : zijSoort(t, d) === s && zijSoort(b, (d + 3) % 6) === s)); if (!passend.length) continue;
+    const groepen = []; for (const b of passend) if (!groepen.some(g => g.includes(b))) groepen.push(groep(b, s));
+    const omvang = groepen.reduce((a, g) => a + g.length, 1), dubbel = groepen.some(g => g.some(b => b.pr?.soort === s)) ? 2 : 1;
+    uit[s] = (passend.length + Math.min(10, Math.floor(omvang / 3)) + 5 * (groepen.length - 1)) * dubbel; verbonden = Math.max(verbonden, groepen.length);
+  }
+  return { per: uit, som: som(uit), verbonden };
+}
+// Projecten: drie vrije tegels van dezelfde soort rond een hoekpunt
+const projectKost = s => era.projectkost[0] + era.projectkost[1] * [...tegels.values()].filter(t => t.pr?.soort === s && t.pr.v < 2).length;
+function zetProject(t, soort, v) { const [x, z] = punt(v); t.pr = { soort, v, id: `${Math.round((t.x + x) * 10)}/${Math.round((t.z + z) * 10)}` }; }
+function projectPlekken(s) {
+  const kan = t => is(t, s) && !t.super && !t.pr && !t.gebs.length, l = [];
+  for (const t of tegels.values()) if (kan(t)) for (const v of [0, 1]) { const a = buur(t, v), b = buur(t, v + 1); if (kan(a) && kan(b)) { const [x, z] = punt(v); l.push({ x: t.x + x, z: t.z + z, drie: [[t, v], [a, v + 2], [b, v + 4]] }); } }
+  return l;
+}
 function kansOp(q, r, h) {
   let uit = null;
   for (const soort of delen(h)) {
@@ -338,7 +378,11 @@ function kansOp(q, r, h) {
   return uit;
 }
 const kansen = [];
-function toonKansen() { kansen.splice(0).forEach(s => s.pool.weg(s.id)); for (const k of open.keys()) { const [q, r] = k.split(',').map(Number); if (kansOp(q, r, hand[0])) { const [x, z] = midden(q, r); kansen.push(plaats(P.kans, x, -.015, z)); } } }
+function toonKansen() {
+  kansen.splice(0).forEach(s => s.pool.weg(s.id));
+  if (modus === 'project') { if (punten[project] >= projectKost(project)) for (const p of projectPlekken(project)) kansen.push(plaats(P.kans, p.x, .05, p.z, { s: .5 })); return; }
+  if (modus === 'natuur') for (const k of open.keys()) { const [q, r] = k.split(',').map(Number); if (kansOp(q, r, hand[0])) { const [x, z] = midden(q, r); kansen.push(plaats(P.kans, x, -.015, z)); } }
+}
 
 // Opslaan: [q, r, type, extra?]
 let laden = false;
@@ -348,6 +392,7 @@ function extra(t) {
   if (t.trees?.some(b => b.g < 1)) e.b = t.trees.map(b => af(b.g));
   if (t.groei < 1) e.g = af(t.groei);
   if (t.super) e.S = t.super;
+  if (t.pr) e.P = [t.pr.soort, t.pr.v];
   if (t.deel) e.d = [t.deel, t.rot];
   if (is(t, 'rivier')) e.r = t.rl.slice();
   if (t.gebs.length) e.H = t.gebs.map(g => [g.id, g.p, g.af ? 1 : 0, g.in]);
@@ -360,6 +405,7 @@ function pasToe(t, e) {
   if (Array.isArray(e.r)) t.rl = e.r.filter(d => Number.isInteger(d) && d >= 0 && d < 6).slice(0, 3);
   if (Array.isArray(e.b) && e.b.length && is(t, 'bos')) t.trees = e.b.slice(0, 6).map(g => ({ g: getal(g, 0, 1) }));
   if (e.g !== undefined) t.groei = getal(e.g, 0, 1);
+  if (Array.isArray(e.P) && is(t, e.P[0]) && HOEK[e.P[1]]) zetProject(t, e.P[0], e.P[1]);
   if (e.S) t.super = is(t, e.S) ? e.S : t.type;
   // Oudere werelden hadden een gebouw per tegel (e.h), nu meerdere (e.H).
   for (const [id, p, klaar, inn] of Array.isArray(e.H) ? e.H.filter(Array.isArray) : Array.isArray(e.h) ? [[e.h[0], 0, e.h[1], e.h[2]]] : []) {
@@ -368,7 +414,7 @@ function pasToe(t, e) {
   }
   if (Array.isArray(e.s)) t.spoor = t.spoor.map((_, i) => getal(e.s[i], 0, 40));
 }
-const bewaar = () => ({ v: 1, tijdperk: eraId, voorraad: { ...voorraad }, hand: [...hand, ...zak.slice(0, 40)], gevonden: [...gevonden], tegels: [...tegels.values()].map(t => { const e = extra(t), a = [t.q, t.r, t.type]; if (Object.keys(e).length) a.push(e); return a; }) });
+const bewaar = () => ({ v: 1, tijdperk: eraId, voorraad: { ...voorraad }, punten: { ...punten }, hand: [...hand, ...zak.slice(0, 40)], gevonden: [...gevonden], tegels: [...tegels.values()].map(t => { const e = extra(t), a = [t.q, t.r, t.type]; if (Object.keys(e).length) a.push(e); return a; }) });
 function laad(d) {
   if (!d || d.v !== 1 || !Array.isArray(d.tegels)) return false;
   const lijst = d.tegels.filter(a => Array.isArray(a) && Number.isInteger(a[0]) && Number.isInteger(a[1]) && Object.hasOwn(era.tegels, a[2]));
@@ -378,8 +424,10 @@ function laad(d) {
   for (const [k, s] of [...open]) { s.pool.weg(s.id); open.delete(k); }
   voorraad = Object.fromEntries(MATS.map(m => [m, Math.floor(getal(d.voorraad?.[m], 0, 9999))]));
   gevonden = new Set((Array.isArray(d.gevonden) ? d.gevonden : []).filter(i => Object.hasOwn(era.ontdekkingen, i)));
+  punten = Object.fromEntries(TYPES.map(s => [s, Math.floor(getal(d.punten?.[s], 0, 99999))]));
   zak = (Array.isArray(d.hand) ? d.hand : []).filter(geldig).slice(0, 60); hand = []; vulHand();
   for (const [q, r, type, e] of lijst) legTegel(q, r, type, { herstel: e || {} });
+  for (const t of tegels.values()) if (t.pr && !(zelfdeProject(t, buur(t, t.pr.v)) && zelfdeProject(t, buur(t, (t.pr.v + 1) % 6)))) t.pr = null;
   for (const t of tegels.values()) { kleed(t); for (const [a, b] of DIRS) plek(t.q + a, t.r + b); }
   laden = false; veranderd();
   return true;

@@ -12,7 +12,7 @@ function zoek(van, doel, max = 1500) {
     const [c, k] = af(); if (klaar.has(k)) continue; klaar.add(k);
     const t = tegels.get(k);
     if (doel(t)) { const pad = [k]; for (let x = k; uit.has(x);) pad.unshift(x = uit.get(x)); return pad; }
-    DIRS.forEach((_, d) => { const b = buur(t, d); if (!b || klaar.has(b.k)) return; const n = c + DUUR(b) * (t.spoor[d] >= SPOOR ? .7 : 1); if (n < (kost.get(b.k) ?? 1e9)) { kost.set(b.k, n); uit.set(b.k, k); op([n, b.k]); } });
+    DIRS.forEach((_, d) => { const b = buur(t, d); if (!b || klaar.has(b.k)) return; const n = c + (zelfdeProject(t, b) ? 9 : 0) + DUUR(b) * (t.spoor[d] >= SPOOR ? .7 : 1); if (n < (kost.get(b.k) ?? 1e9)) { kost.set(b.k, n); uit.set(b.k, k); op([n, b.k]); } });
   }
   return null;
 }

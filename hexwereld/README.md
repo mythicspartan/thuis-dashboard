@@ -21,3 +21,7 @@ Open `index.html` in een browser. Er is geen buildstap of server nodig.
 ## Later: andere tijdperken
 
 `TIJDPERKEN` in `data.js` bevat nu alleen `natuur`, en een bewaarde wereld onthoudt al zijn tijdperk. Voor een nieuw tijdperk zijn nodig: een blok data, bijbehorende gebouwen in `GEBOUW`, een tak in `kleed()` per nieuw tegeltype, en een keuze die `era` instelt.
+
+## Punten en projecten
+
+Elke passende zijde geeft punten voor die soort (`telPunten` in `wereld.js`); groepen verbinden geeft een bonus. Met de punten koop je een prestigeproject (`projecten` in `data.js`, vormen in `PROJECT`) op een vrije driehoek van die soort.

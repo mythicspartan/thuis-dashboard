@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Stille hoek</title>
-<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands. Je krijgt steeds een willekeurige tegel (weide, bos, rivier, strand, berg) en legt die aan je wereld. Een driehoek geeft een upgrade, vijf dezelfde een supertegel, terwijl kleine bewoners bomen kappen, steen hakken en huisjes bouwen. Low-poly wereld met dag en nacht, dieren en een boekje met ontdekkingen. Relaxed hexagon tile builder, cozy village game, in de geest van Dorfromantik.">
+<meta name="claude:search" content="Een rustig 3D-bouwspel met zeshoekige tegels, in het Nederlands. Je krijgt steeds een willekeurige tegel (weide, bos, rivier, strand, berg) en legt die aan je wereld. Een driehoek geeft een upgrade, vijf dezelfde een supertegel, en met punten koop je prestigeprojecten, terwijl kleine bewoners bomen kappen, steen hakken en huisjes bouwen. Low-poly wereld met dag en nacht, dieren en een boekje met ontdekkingen. Relaxed hexagon tile builder, cozy village game, in de geest van Dorfromantik.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="stijl.css">
@@ -23,28 +23,42 @@
   <button id="b-menu" type="button" aria-label="Menu" title="Menu"></button>
 </nav>
 <div id="zicht">
+  <button id="b-plus" type="button" aria-label="Dichterbij" title="Dichterbij"></button>
+  <button id="b-min" type="button" aria-label="Verder weg" title="Verder weg"></button>
   <button id="b-links" type="button" aria-label="Draai naar links" title="Draai naar links (Q)"></button>
   <button id="b-rechts" type="button" aria-label="Draai naar rechts" title="Draai naar rechts (E)"></button>
   <button id="b-thuis" type="button" aria-label="Terug naar het kamp" title="Terug naar het kamp (H)"></button>
+</div>
+<output id="punt" hidden></output>
+<div id="bevestig" hidden>
+  <button id="b-nee" type="button" aria-label="Annuleren" title="Annuleren (Esc)"></button>
+  <button id="b-draai" type="button" aria-label="Tegel draaien" title="Tegel draaien (R)"></button>
+  <button id="b-ja" type="button" aria-label="Hier leggen" title="Hier leggen (Enter)"></button>
 </div>
 <p id="melding" role="status"></p>
 
 <section id="lade" aria-label="Bouwen">
   <div id="standen">
-    <button type="button" data-stand="natuur">Tegel leggen</button>
+    <button type="button" data-stand="natuur">Tegel</button>
     <button type="button" data-stand="bouwen">Bouwen</button>
-    <button type="button" data-stand="weg">Weghalen</button>
+    <button type="button" data-stand="project" id="b-project">Projecten</button>
+    <button type="button" data-stand="weg" id="b-weg" aria-label="Gebouw weghalen" title="Gebouw weghalen"></button>
     <button type="button" id="b-terug" aria-label="Ongedaan maken" title="Ongedaan maken (Ctrl+Z)"></button>
   </div>
   <div id="p-natuur">
     <img id="h-beeld" alt="" width="104" height="104">
     <div><strong id="h-naam"></strong><p id="h-drie"></p><p id="h-vijf"></p></div>
-    <figure><img id="h-straks" alt="" width="60" height="60"><figcaption>Hierna</figcaption></figure>
+    <figure><img id="h-straks" alt="" width="60" height="60"><img id="h-later" alt="" width="44" height="44"><figcaption>Hierna</figcaption></figure>
   </div>
   <div id="p-bouwen" hidden>
     <div id="mats" role="group" aria-label="Combineer materialen"></div>
     <img id="r-beeld" alt="" width="84" height="84">
     <div id="r-tekst"><strong></strong><span></span><p></p></div>
+  </div>
+  <div id="p-project" hidden>
+    <div id="p-soorten" role="group" aria-label="Punten per soort"></div>
+    <img id="pr-beeld" alt="" width="84" height="84">
+    <div><strong id="pr-naam"></strong><p id="pr-tekst"></p><div id="pr-meter"><i id="pr-balk"></i></div><p id="pr-stand"></p></div>
   </div>
   <p id="p-weg" hidden>Tik op een gebouw om het weg te halen. Je krijgt het materiaal terug.</p>
 </section>
@@ -60,7 +74,9 @@
   <div class="rij"><button type="button" id="b-open">Open deze wereld</button><button type="button" id="b-nieuw">Nieuwe wereld</button></div>
   <p id="menu-stand" role="status"></p>
   <h3>Tegels</h3>
-  <p>Je krijgt steeds een tegel. Een gouden plek betekent dat hij daar een driehoek of een groep van vijf maakt. Een tegel met twee delen telt voor allebei mee.</p>
+  <p>Je krijgt steeds een tegel. Een gouden plek betekent dat hij daar een driehoek of een groep van vijf maakt. Een tegel met twee delen telt voor allebei mee en kun je draaien.</p>
+  <h3>Punten</h3>
+  <p>Elke zijde die past geeft een punt voor die soort. Grote groepen geven meer, en groepen met elkaar verbinden geeft 5 punten extra per groep. Met de punten koop je een prestigeproject voor een groep. Vanaf dan telt die groep dubbel.</p>
   <h3>Besturing</h3>
   <p>Sleep om te bewegen, knijp of scroll om te zoomen. Draai met twee vingers, de rechtermuisknop of Q en E.</p>
   <button type="button" class="dicht">Sluiten</button></dialog>

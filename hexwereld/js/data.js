@@ -51,6 +51,7 @@ const TIJDPERKEN = {
       s_strand:  ['Vuurtoren', 'Vijf stranden aan elkaar.'],
       s_akker:   ['Reuzenpompoen', 'Vijf akkers aan elkaar.'],
       s_berg:    ['Vulkaan', 'Vijf bergen aan elkaar.'],
+      ...Object.fromEntries([['weide', 'Kasteel'], ['bos', 'Bostempel'], ['bloemen', 'Botanische kas'], ['water', 'Groot zeilschip'], ['rivier', 'Waterpaleis'], ['strand', 'Reuzenrad'], ['akker', 'Markthal'], ['berg', 'Sterrenwacht']].map(([s, n]) => ['p_' + s, [n, `Prestigeproject voor ${s}.`]])),
       waterval:  ['Waterval', 'Een berg direct aan het water.'],
       brug:      ['Bruggetje', 'Laat bewoners een paar keer over het water gaan.'],
       hut:       ['Hut', 'Alleen hout.'],
@@ -62,6 +63,18 @@ const TIJDPERKEN = {
       molen:     ['Molen', 'Alle drie de materialen.'],
       dorp:      ['Een echt dorp', 'Tien bewoners in je wereld.'],
     },
+    // Prestigeprojecten: te koop met punten van die soort, en drie tegels groot.
+    projecten: {
+      weide:   ['Kasteel', 'Torens en vlaggen midden in het groen.'],
+      bos:     ['Bostempel', 'Een stille tempel tussen de bomen.'],
+      bloemen: ['Botanische kas', 'Een glazen koepel vol bloemen.'],
+      water:   ['Groot zeilschip', 'Ligt voor anker aan een eigen steiger.'],
+      rivier:  ['Waterpaleis', 'Fonteinen gevoed door de rivier.'],
+      strand:  ['Reuzenrad', 'Draait langzaam rond boven het zand.'],
+      akker:   ['Markthal', 'Kraampjes vol met de oogst.'],
+      berg:    ['Sterrenwacht', 'Kijkt \'s nachts naar de hemel.'],
+    },
+    projectkost: [20, 15], // eerste project, en wat elk volgend project van die soort meer kost
     voorraad: { hout: 6, steen: 0, graan: 0 },
     // Startwereld: [q, r, tegel, gebouwen?]. Bewust zonder driehoeken: die maak je zelf.
     start: [
