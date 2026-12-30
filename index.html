@@ -384,6 +384,7 @@
   .wxh{display:flex;gap:6px;margin-top:auto;min-width:0}.wxh>div{flex:1;min-width:0;text-align:center;background:rgba(var(--w),.06);border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;font-size:12px;color:var(--muted)}
   .wxh b{font-size:24px;font-weight:400}.wxh .tp{color:var(--text);font-size:16px;font-weight:600}.wxh i{font-style:normal;color:#6bb7ff}
   .camw{flex:1;min-height:0;border-radius:12px;overflow:hidden;background:#000}.camimg{width:100%;height:100%;object-fit:contain;display:block}
+  .camw{position:relative}.camst{position:absolute;left:8px;top:8px;right:8px;display:flex;pointer-events:none}.camst span{background:rgba(0,0,0,.65);color:#fff;border-radius:10px;padding:4px 10px;font-size:13px;line-height:1.35}.camst.live span{background:#c62828;font-weight:600}
   .pager{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:-4px 0 10px}.pager .chip{min-height:34px;padding:5px 14px;font-size:14px}
   .hcv.slL{animation:slL .28s ease-out}.hcv.slR{animation:slR .28s ease-out}
   @keyframes slL{from{transform:translateX(60px);opacity:0}}@keyframes slR{from{transform:translateX(-60px);opacity:0}}
@@ -498,7 +499,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''); return u.includes(b) ? b : u[0]; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-29.1';
+  var APP_VER = '2026-12-30.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -511,7 +512,7 @@
   setTimeout(checkUpd, 8e3); setInterval(checkUpd, 3 * 60e3);
   async function api(path, opt = {}) {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 5000);
+    const t = setTimeout(() => ctl.abort(), opt.ms || 5000);
     try {
       const r = await fetch(base() + '/api' + path, { ...opt, signal: ctl.signal, targetAddressSpace: 'local',
         headers: { 'Authorization': 'Bearer ' + cfg.key, 'Content-Type': 'application/json' } });
@@ -762,7 +763,7 @@
       setStatus(false, e.status === 401 || e.status === 403 ? 'Sleutel geweigerd' : isClaude ? 'Open het dashboard op de tablet (niet in Claude)' : 'Geen verbinding (⚙︎ → Test)');
       if (!Object.keys(devices).length) { const c = LS.get('cache', null); if (c) { devices = c.devices; sensors = c.sensors || {}; people = c.people || []; bats = c.bats || []; cams = c.cams || []; zones = c.zones; energy = c.energy || {}; climate = c.climate || []; speakers = c.speakers || []; } }
     }
-    const sig = JSON.stringify(devices) + JSON.stringify(sensors) + JSON.stringify(people) + JSON.stringify(energy) + JSON.stringify(climate) + JSON.stringify(speakers) + online;
+    const sig = JSON.stringify(devices) + JSON.stringify(sensors) + JSON.stringify(people) + JSON.stringify(energy) + JSON.stringify(climate) + JSON.stringify(speakers) + JSON.stringify(cams) + online;
     if (mpOpen) mpDraw();
     if (sig !== lastSig && (cfg.tab === 'lampen' || cfg.tab === 'start' || cfg.tab === 'energie' || cfg.tab === 'klimaat') && !$('ovDev').classList.contains('show') && !$('ovForm').classList.contains('show')) { lastSig = sig; render(); }
     else lastSig = sig;
@@ -845,7 +846,7 @@
     const banner = isClaude && ['start', 'lampen', 'energie', 'klimaat'].includes(cfg.tab)
       ? '<div class="banner">⚠️ Je bekijkt een online kopie (https). Lampen en energie werken alleen als je het bestand <b>index.html</b> lokaal op de tablet opent.</div>' : '';
     const eb = editMode && ['start', 'lampen', 'klimaat'].includes(cfg.tab) ? `<div class="editbar">✏️ <span>${cfg.tab === 'start' ? 'Bewerkmodus: sleep een blok naar elke plek (ook over andere heen). Trek aan de bolletjes op de hoeken of zijkanten voor elk gewenst formaat.' : 'Bewerkmodus: tik op een tegel of kaart om naam, icoon, kamer of favoriet aan te passen.'}</span><span class="spacer"></span>${cfg.tab === 'lampen' ? '<button class="btn sm" data-act="roomAdd">+ Kamer</button><button class="btn sm" data-act="devAdd">+ Apparaat</button>' : ''}${cfg.tab === 'start' ? '<button class="btn sm" data-act="hwAdd">+ Widget</button><button class="btn sm" data-act="hwReset">↺ Standaard</button>' : ''}<button class="btn sm primary" data-act="editOff">Klaar</button></div>` : '';
-    const y = window.scrollY; lastAB = alerts().map(a => a.k + a.t).join('|'); $('main').innerHTML = banner + alertBar() + eb + p(); window.scrollTo(0, y);
+    const y = window.scrollY; lastAB = alerts().map(a => a.k + a.t).join('|'); $('main').innerHTML = banner + alertBar() + eb + p(); window.scrollTo(0, y); livePaint();
     if (cfg.tab === 'boodschappen') { const i = $('shopIn'); if (i) i.onkeydown = e => { if (e.key === 'Enter') acts.shopAdd(); }; }
     leakTick();
   }
@@ -1059,6 +1060,7 @@
       if (!editMode) {
         if (w.t === 'music') act = 'data-act="mpOpen"';
         else if (w.t === 'remote') act = `data-act="hwFlow" data-k="remote"`;
+        else if (w.t === 'cam') { const wi = cams.filter(camSeen), c = w.c ? wi.find(x => x.id === w.c) : wi[0]; if (c) act = `data-act="camOpen" data-id="${esc(c.id)}"`; }
         else if (HW_TAB[w.t]) act = `data-act="goto" data-tab="${HW_TAB[w.t]}"`;
       }
       const soon = w.t === 'afval' && afvalNext()[0] && daysTo(afvalNext()[0].d) <= 1;
@@ -1131,7 +1133,7 @@
         <label class="lb" for="icMs">Snelle berichten (één per regel)</label><textarea id="icMs" rows="4" style="width:100%;box-sizing:border-box;font:inherit">${esc((w.msgs && w.msgs.length ? w.msgs : ICM_DEF).join('\n'))}</textarea>
         <div class="help">Een aankondiging is eenrichtingsverkeer: Alexa laat geen Drop In of oproep starten via Homey. Staat 'Niet storen' aan op die Echo, dan blijft het stil.</div>` : ''}
       ${w.t === 'clim' ? `<label class="lb" for="hwCl">Welke thermostaat</label><select id="hwCl">${climate.map(c => `<option value="${esc(c.id)}" ${c.id === w.c ? 'selected' : ''}>${esc(dName(c))}</option>`).join('')}</select>` : ''}
-      ${w.t === 'cam' ? `<label class="lb" for="cmSel">Camera</label><select id="cmSel">${cams.map(c => `<option value="${esc(c.id)}" ${c.id === (w.c || (cams.find(x => x.url) || {}).id) ? 'selected' : ''}>${esc(c.name)}${c.url ? '' : ' (geen beeld via Homey)'}</option>`).join('') || '<option>Geen camera gevonden</option>'}</select>
+      ${w.t === 'cam' ? `<label class="lb" for="cmSel">Camera</label><select id="cmSel">${cams.map(c => `<option value="${esc(c.id)}" ${c.id === (w.c || (cams.find(camSeen) || {}).id) ? 'selected' : ''}>${esc(c.name)}${c.vid ? ' (live)' : c.url ? ' (foto)' : ' (geen beeld via Homey)'}</option>`).join('') || '<option>Geen camera gevonden</option>'}</select>
         <label class="lb" for="cmBell">Aanbellen herkennen aan</label><select id="cmBell"><option value="">Geen melding</option>${Object.values(sensors).filter(s => (s.motion != null || s.contact != null) && !bellMotionOnly(s)).sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(s => `<option value="${esc(s.id)}" ${s.id === bellId() ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
         <div class="help">Springt deze sensor aan, dan verschijnt het camerabeeld groot op het scherm (2 minuten), ook als het scherm op zwart staat.</div>` : ''}
       ${w.t === 'room' ? `<label class="lb" for="rmZ">Kamer</label><select id="rmZ">${[...new Set([w.z, ...roomsWithStuff()])].map(r => `<option ${r === w.z ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
@@ -1146,7 +1148,7 @@
     if ($('hwCl')) $('hwCl').onchange = () => { w.c = $('hwCl').value; save(); render(); };
     if ($('icTo')) { $('icTo').onchange = () => { w.toDev = $('icTo').value; save(); render(); }; $('icMs').onchange = () => { w.msgs = $('icMs').value.split('\n').map(x => x.trim()).filter(Boolean); save(); render(); }; }
     if ($('hwPg')) $('hwPg').onchange = () => { const to = H.pages[+$('hwPg').value]; if (!to || to === H.pages[pg]) return; H.w = H.w.filter(x => x !== w); Object.assign(w, firstFree(to.w, w.w, w.h)); to.w.push(w); hwSel = null; save(); $('ovForm').classList.remove('show'); render(); toast('Verplaatst naar ' + to.name); };
-    if ($('cmSel')) $('cmSel').onchange = () => { w.c = H.cam = $('cmSel').value; save(); render(); };
+    if ($('cmSel')) $('cmSel').onchange = () => { w.c = $('cmSel').value; if ((cams.find(x => x.id === w.c) || {}).url) H.cam = w.c; save(); render(); };
     if ($('cmBell')) $('cmBell').onchange = () => { H.bell = $('cmBell').value; bellPrev = null; save(); };
     if (w.t === 'room') {
       const draw = () => { const q = $('rmQ').value.toLowerCase(), cur = new Set(roomItems(w).map(d => d.id));
@@ -2240,6 +2242,7 @@
     alDismiss: d => { dismissed[d.k] = Date.now() + 3600e3; render(); },
     batOpen: () => openBats(),
     bellOpen: () => openBell(),
+    camOpen: d => openCam(d.id),
     pplPic: d => { const p = people.find(x => x.id === d.id); if (!p) return; pickIcon((S.ppl || {})[d.id], v => { (S.ppl ||= {})[d.id] = v || undefined; save(); render(); }, { clear: true }); },
     allOffAway: () => { const on = Object.values(devices).filter(d => (isLight(d) || wanted(d)) && val(d, 'onoff')); if (!on.length) return toast('Alles staat al uit 👍');
       form({ title: 'Alles uitzetten?', sub: on.length + ' lampen en apparaten staan nog aan: ' + on.slice(0, 6).map(dName).join(', ') + (on.length > 6 ? '…' : ''), ok: 'Ja, alles uit', onSave: () => on.forEach(d => setCap(d.id, 'onoff', false)) }); },
@@ -2464,8 +2467,10 @@
   function extractCams(all) {
     const out = [];
     for (const d of Object.values(all)) { const im = (d.images || []).map(i => i && (i.imageObj || i)).filter(i => i && typeof i.url === 'string' && /^\/api\//.test(i.url));
-      if (im.length || d.class === 'camera' || d.class === 'doorbell') out.push({ id: d.id, name: (d.name || '').trim(), url: im.length ? im[0].url : null }); }
-    return out.sort((a, b) => (b.url ? 1 : 0) - (a.url ? 1 : 0));
+      const vid = (d.videos || []).map(v => v && v.videoObj && v.videoObj.id).find(Boolean) || null;
+      if (im.length || vid || d.class === 'camera' || d.class === 'doorbell') out.push({ id: d.id, name: (d.name || '').trim(), url: im.length ? im[0].url : null, vid }); }
+    const rank = c => c.url ? 2 : c.vid ? 1 : 0;
+    return out.sort((a, b) => rank(b) - rank(a));
   }
   function peopleWidget() {
     if (!people.length) return `<h3>👨‍👩‍👧 Wie is er thuis</h3><div class="muted">${online ? 'Geen aanwezigheid gevonden in Homey' : 'Wacht op verbinding met Homey…'}</div>`;
@@ -2493,9 +2498,58 @@
     } catch {} finally { delete camPull.busy[c.id]; }
   }
   camPull.busy = {};
-  const camImg = c => `<div class="camw"><img class="camimg" data-cam="${esc(c.id)}" alt="Camerabeeld" ${camCache[c.id] ? `src="${camCache[c.id]}"` : ''}></div>`;
+  /* livebeeld: Homey zet de stream (RTSP e.d.) van een camera om naar WebRTC. Het adres en wachtwoord van de camera blijven in Homey.
+     Eén verbinding per camera, alleen zolang het beeld echt op het scherm staat; er wordt geen geluid opgevraagd. */
+  const live = {};
+  const camSeen = c => !!c && !!(c.url || c.vid);
+  const camShown = () => document.hidden || sleeping || saverOn ? new Set() : new Set([...document.querySelectorAll('video[data-live]')].filter(v => v.getClientRects().length).map(v => v.dataset.live));
+  const liveTxt = L => !L ? 'Verbinden…' : L.on ? '● LIVE' : L.err || 'Verbinden…';
+  function livePaint() {
+    document.querySelectorAll('video[data-live]').forEach(v => { const L = live[v.dataset.live], st = L && L.on ? L.stream : null; if (v.srcObject !== st) { v.srcObject = st; if (st) v.play().catch(() => {}); } });
+    document.querySelectorAll('[data-livest]').forEach(e => { const L = live[e.dataset.livest], t = liveTxt(L); e.classList.toggle('live', !!(L && L.on)); if (e.firstChild.textContent !== t) e.firstChild.textContent = t; });
+  }
+  function liveClose(L) { if (L.pc) { L.pc.onconnectionstatechange = L.pc.ontrack = null; L.pc.close(); } L.pc = L.stream = null; L.on = false; }
+  function liveFail(L, msg) { liveClose(L); L.err = msg; L.n = (L.n || 0) + 1; L.next = Date.now() + Math.min(60, 5 * 2 ** (L.n - 1)) * 1e3; livePaint(); }
+  async function liveStart(c, L) {
+    const pc = L.pc = new RTCPeerConnection(); L.t0 = Date.now(); L.fr = 0; L.frAt = L.t0; L.sid = null;
+    try {
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.ontrack = e => { if (L.pc === pc) L.stream = e.streams[0] || new MediaStream([e.track]); };
+      pc.onconnectionstatechange = () => { if (L.pc === pc && pc.connectionState === 'failed') liveFail(L, 'Verbinding met de camera weggevallen, ik probeer het opnieuw…'); };
+      await pc.setLocalDescription(await pc.createOffer());
+      if (pc.iceGatheringState !== 'complete') await new Promise(ok => { const t = setTimeout(ok, 1500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+      if (L.pc !== pc) return;
+      const a = await api(`/manager/videos/video/${encodeURIComponent(c.vid)}/offer`, { method: 'POST', body: JSON.stringify({ offer: pc.localDescription.sdp }), ms: 20000 });
+      if (L.pc !== pc) return;
+      if (!a || !a.answerSdp) throw new Error('geen antwoord');
+      L.sid = a.streamId || null; L.ka = Date.now();
+      await pc.setRemoteDescription({ type: 'answer', sdp: a.answerSdp });
+    } catch (e) { if (L.pc === pc) liveFail(L, e.status === 401 || e.status === 403 ? 'De Homey-sleutel mag geen camera’s bekijken' : e.status >= 500 ? 'De camera geeft geen bruikbaar beeld. Staat hij aan en op H.264?' : 'Camera niet bereikbaar, ik probeer het opnieuw…'); }
+  }
+  async function liveCheck(c, L) {
+    const pc = L.pc, now = Date.now(); if (!pc || !L.sid && now - L.t0 < 25e3) return;
+    let fr = 0; try { (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') fr = r.framesDecoded || 0; }); } catch {}
+    if (L.pc !== pc) return;
+    if (fr > L.fr) { L.fr = fr; L.frAt = now; if (!L.on && L.stream) { L.on = true; L.err = ''; L.n = 0; livePaint(); } }
+    else if (now - L.frAt > 15e3) return liveFail(L, 'Geen beeld van de camera, ik probeer het opnieuw…');   // stilstaand beeld nooit als LIVE tonen
+    if (L.sid && now - L.ka > 20e3) { L.ka = now; api(`/manager/videos/video/${encodeURIComponent(c.vid)}/keep-alive`, { method: 'POST', body: JSON.stringify({ streamId: L.sid }) }).catch(() => {}); }
+  }
+  function liveTick() {
+    const want = cfg.ip && cfg.key && window.RTCPeerConnection ? camShown() : new Set(), now = Date.now();
+    for (const id of Object.keys(live)) { const c = cams.find(x => x.id === id); if (want.has(id) && c && c.vid === live[id].vid) live[id].seen = now; else if (now - live[id].seen > 3000 || !c || c.vid !== live[id].vid) { liveClose(live[id]); delete live[id]; } }
+    for (const id of want) { const c = cams.find(x => x.id === id); if (!c || !c.vid) continue; const L = live[id] ||= { vid: c.vid, seen: now, next: 0 }; if (!L.pc) { if (now >= L.next) liveStart(c, L); } else liveCheck(c, L); }
+    livePaint();
+  }
+  setInterval(liveTick, 1000);
+  function openCam(id) {
+    const c = cams.find(x => x.id === id), ov = $('ovBell'); if (!camSeen(c)) return;
+    clearTimeout(openBell.t); $('sheetBell').style.maxWidth = '1100px'; $('sheetBell').innerHTML = `<h3>📷 ${esc(c.name)}</h3><div style="height:65vh;display:flex">${camImg(c)}</div><div class="actions"><button class="btn primary" id="bellX">Sluiten</button></div>`;
+    $('bellX').onclick = () => ov.classList.remove('show'); ov.classList.add('show'); if (c.vid) liveTick(); else camPull(c);
+  }
+  const camImg = c => c.vid ? `<div class="camw"><video class="camimg" data-live="${esc(c.id)}" autoplay muted playsinline></video><div class="camst ${live[c.id] && live[c.id].on ? 'live' : ''}" data-livest="${esc(c.id)}"><span>${esc(liveTxt(live[c.id]))}</span></div></div>` : `<div class="camw"><img class="camimg" data-cam="${esc(c.id)}" alt="Camerabeeld" ${camCache[c.id] ? `src="${camCache[c.id]}"` : ''}></div>`;
   function camWidget(w) {
-    const wi = cams.filter(c => c.url), c = wi.find(x => x.id === w.c) || wi[0];
+    const wi = cams.filter(camSeen), c = w.c ? wi.find(x => x.id === w.c) : wi[0];
+    if (!c && w.c && wi.length) return `<h3>📷 Camera</h3><div class="muted">De gekozen camera geeft geen beeld door via Homey of is verwijderd. Kies een andere via ✏️ → ⚙ Opties.</div>`;
     if (!c) return `<h3>📷 Camera</h3><div class="muted">${cams.length ? 'Je camera’s (' + esc(cams.map(x => x.name).join(', ')) + ') geven via Homey geen beeld door. Je krijgt wel een melding als er wordt aangebeld.' : online ? 'Geen camera gevonden in Homey' : 'Wacht op verbinding met Homey…'}</div>`;
     return `<h3>📷 ${esc(c.name)}</h3>${camImg(c)}`;
   }
@@ -2510,9 +2564,9 @@
     bellPrev = s ? v : null;
   }
   function openBell() {
-    const wi = cams.filter(x => x.url), c = wi.find(x => x.id === home().cam) || wi[0], ov = $('ovBell');
-    $('sheetBell').innerHTML = `<h3>🔔 Er wordt aangebeld</h3><div class="z">${hm(bellAt || Date.now())}</div>${c ? `<div style="height:50vh;display:flex">${camImg(c)}</div>` : '<div class="muted">Geen camerabeeld beschikbaar via Homey.</div>'}<div class="actions"><button class="btn primary" id="bellX">Sluiten</button></div>`;
-    $('bellX').onclick = () => ov.classList.remove('show'); ov.classList.add('show'); if (c) camPull(c);
+    const wi = cams.filter(camSeen), c = wi.find(x => x.id === home().cam) || cams.find(x => x.url), ov = $('ovBell');
+    $('sheetBell').style.maxWidth = ''; $('sheetBell').innerHTML = `<h3>🔔 Er wordt aangebeld</h3><div class="z">${hm(bellAt || Date.now())}</div>${c ? `<div style="height:50vh;display:flex">${camImg(c)}</div>` : '<div class="muted">Geen camerabeeld beschikbaar via Homey.</div>'}<div class="actions"><button class="btn primary" id="bellX">Sluiten</button></div>`;
+    $('bellX').onclick = () => ov.classList.remove('show'); ov.classList.add('show'); if (c && c.vid) liveTick(); else if (c) camPull(c);
     clearTimeout(openBell.t); openBell.t = setTimeout(() => ov.classList.remove('show'), 120e3);
   }
   $('ovBell').addEventListener('click', e => { if (e.target === $('ovBell')) $('ovBell').classList.remove('show'); });
