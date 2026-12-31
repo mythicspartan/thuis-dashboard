@@ -28,6 +28,7 @@
   .spacer{flex:1}
   .btn{background:var(--panel2);padding:10px 14px;border-radius:12px;min-height:44px}
   .btn:active{filter:brightness(1.4)}
+  #huis3d{position:fixed;left:0;right:0;z-index:4;bottom:96px} #huis3d[hidden]{display:none} #huis3d iframe{width:100%;height:100%;border:0;display:block}
   .btn.sm{min-height:34px;padding:6px 12px;font-size:14px}
   .primary{background:var(--on)!important;color:var(--on-text);font-weight:600}
   .danger{background:#7a2a2a!important}
@@ -414,6 +415,7 @@
   <button class="btn" id="btnEdit" aria-label="Aanpassen">✏️</button><button class="btn" id="btnSettings" aria-label="Instellingen">⚙︎</button>
 </header>
 <main id="main"></main>
+<div id="huis3d" hidden></div>
 <nav id="nav"></nav>
 
 <div class="overlay" id="ovDev"><div class="sheet" id="sheetDev"></div></div>
@@ -432,6 +434,7 @@
   <input type="password" id="pin" inputmode="numeric" autocomplete="off" placeholder="bijv. 1234">
   <label class="lb">Back-up van kids, lijsten en weekmenu</label>
   <textarea id="backup" placeholder="Druk op 'Back-up maken' en kopieer de tekst. Plak een back-up hier en druk op 'Terugzetten'."></textarea>
+  <label class="btn" style="text-align:center;display:block;margin-top:8px">🏡 Huis in 3D: nieuw bestand kiezen<input type="file" class="h3in" accept=".html,text/html" style="display:none"></label>
   <div class="actions" style="margin-top:8px"><button class="btn" id="bkMake">Back-up maken</button><button class="btn" id="bkRestore">Terugzetten</button></div>
   <div class="actions" style="margin-top:8px"><button class="btn" id="bkFile">💾 Back-up als bestand</button><label class="btn" style="text-align:center;display:flex;align-items:center;justify-content:center">📂 Bestand terugzetten<input type="file" id="bkIn" accept=".json,application/json" style="display:none"></label></div>
   <div class="actions" style="margin-top:8px"><button class="btn" id="btnTest">🔎 Test verbinding met Homey</button></div>
@@ -502,7 +505,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-30.3';
+  var APP_VER = '2026-12-31.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -837,7 +840,7 @@
   $('ovIcon').addEventListener('click', e => { if (e.target === $('ovIcon')) $('ovIcon').classList.remove('show'); });
 
   /* ================= pagina's ================= */
-  const TABS = [['start', '🏠', 'Start'], ['lampen', '💡', 'Lampen'], ['klimaat', '🌡️', 'Verwarming'], ['energie', '⚡', 'Energie'], ['agenda', '📅', 'Agenda'], ['kids', '⭐', 'Kids'], ['boodschappen', '🛒', 'Boodschappen'], ['eten', '🍽️', 'Eten'], ['afval', '🗑️', 'Afval']];
+  const TABS = [['start', '🏠', 'Start'], ['lampen', '💡', 'Lampen'], ['klimaat', '🌡️', 'Verwarming'], ['energie', '⚡', 'Energie'], ['huis', '🏡', 'Huis'], ['agenda', '📅', 'Agenda'], ['kids', '⭐', 'Kids'], ['boodschappen', '🛒', 'Boodschappen'], ['eten', '🍽️', 'Eten'], ['afval', '🗑️', 'Afval']];
   const tabOn = k => k === 'start' || !(S.ovr.tabs || []).some(x => x.k === k && x.on === false);
   function tabList() { const ord = (S.ovr.tabs || []).map(x => x.k); return TABS.slice().sort((a, b) => { const ia = ord.indexOf(a[0]), ib = ord.indexOf(b[0]); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }); }
   const visibleTabs = () => tabList().filter(t => tabOn(t[0]));
@@ -848,14 +851,36 @@
     if (hwDrag) return;
     if (!visibleTabs().some(t => t[0] === cfg.tab)) cfg.tab = 'start';
     renderNav();
-    const p = { start: pStart, lampen: pLampen, kids: pKids, boodschappen: pShop, eten: pEten, afval: pAfval, energie: pEnergie, agenda: pAgenda, klimaat: pKlimaat }[cfg.tab] || pStart;
+    const p = { start: pStart, lampen: pLampen, kids: pKids, boodschappen: pShop, eten: pEten, afval: pAfval, energie: pEnergie, agenda: pAgenda, klimaat: pKlimaat, huis: pHuis }[cfg.tab] || pStart;
     const banner = isClaude && ['start', 'lampen', 'energie', 'klimaat'].includes(cfg.tab)
       ? '<div class="banner">⚠️ Je bekijkt een online kopie (https). Lampen en energie werken alleen als je het bestand <b>index.html</b> lokaal op de tablet opent.</div>' : '';
     const eb = editMode && ['start', 'lampen', 'klimaat'].includes(cfg.tab) ? `<div class="editbar">✏️ <span>${cfg.tab === 'start' ? 'Bewerkmodus: sleep een blok naar elke plek (ook over andere heen). Trek aan de bolletjes op de hoeken of zijkanten voor elk gewenst formaat.' : 'Bewerkmodus: tik op een tegel of kaart om naam, icoon, kamer of favoriet aan te passen.'}</span><span class="spacer"></span>${cfg.tab === 'lampen' ? '<button class="btn sm" data-act="roomAdd">+ Kamer</button><button class="btn sm" data-act="devAdd">+ Apparaat</button>' : ''}${cfg.tab === 'start' ? '<button class="btn sm" data-act="hwAdd">+ Widget</button><button class="btn sm" data-act="hwReset">↺ Standaard</button>' : ''}<button class="btn sm primary" data-act="editOff">Klaar</button></div>` : '';
-    const y = window.scrollY; lastAB = alerts().map(a => a.k + a.t).join('|'); $('main').innerHTML = banner + alertBar() + eb + p(); window.scrollTo(0, y); livePaint();
+    const y = window.scrollY; lastAB = alerts().map(a => a.k + a.t).join('|'); $('main').innerHTML = banner + alertBar() + eb + p(); window.scrollTo(0, y); livePaint(); h3paint();
     if (cfg.tab === 'boodschappen') { const i = $('shopIn'); if (i) i.onkeydown = e => { if (e.key === 'Enter') acts.shopAdd(); }; }
     leakTick();
   }
+
+  /* ---- huis in 3D ----
+     Het 3D-huis zit niet in deze (openbare) pagina. Je kiest één keer het bestand; dat blijft in IndexedDB op de tablet.
+     Het draait in een iframe en praat via window.huis3d met de Homey. */
+  const h3db = fn => new Promise((res, rej) => { const o = indexedDB.open('huis3d', 1); o.onupgradeneeded = () => o.result.createObjectStore('p'); o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const t = o.result.transaction('p', 'readwrite'), q = fn(t.objectStore('p')); t.oncomplete = () => { o.result.close(); res(q.result); }; t.onerror = () => { o.result.close(); rej(t.error); }; }; });
+  let h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
+  window.huis3d = { api, zichtbaar: () => cfg.tab === 'huis' && !saverOn && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; } };
+  function h3paint() {
+    const el = $('huis3d'), aan = cfg.tab === 'huis' && !!h3; el.hidden = !aan; clearTimeout(h3uit);
+    if (!aan) { if (el.firstChild) h3uit = setTimeout(() => el.replaceChildren(), 5 * 60e3); return; }   // na 5 minuten het geheugen vrijgeven
+    el.style.top = Math.round(document.querySelector('header').getBoundingClientRect().height) + 'px';
+    if (!el.firstChild) { const i = document.createElement('iframe'); i.title = 'Huis in 3D'; i.src = h3; el.append(i); }
+  }
+  const h3url = t => { if (h3) URL.revokeObjectURL(h3); $('huis3d').replaceChildren(); h3 = t ? URL.createObjectURL(new Blob([t], { type: 'text/html' })) : ''; };
+  function pHuis() {
+    if (h3 === null) { h3 = undefined; h3db(s => s.get('huis')).then(h3url, () => h3url('')).then(render); }
+    return h3 === '' ? `<div class="card"><h3>🏡 Huis in 3D</h3><div class="muted" style="margin:8px 0 14px">Kies één keer het bestand van je 3D-huis. Het blijft alleen op deze tablet.</div><label class="btn primary" style="display:inline-block">📂 Bestand kiezen<input type="file" class="h3in" accept=".html,text/html" style="display:none"></label></div>` : '';
+  }
+  document.addEventListener('change', async e => { if (!e.target.matches('.h3in') || !e.target.files[0]) return; const t = await e.target.files[0].text(); e.target.value = '';
+    if (!t.startsWith('<!DOCTYPE html><!--huis3d ')) return toast('Dat is niet het bestand van het 3D-huis');
+    try { await h3db(s => s.put(t, 'huis')); h3url(t); render(); toast('Huis in 3D staat op deze tablet'); } catch { toast('Bewaren is niet gelukt'); } });
 
   /* ---- start ---- */
   function lights() { return Object.values(devices).filter(d => isLight(d) && d.capabilitiesObj.onoff); }
