@@ -5,6 +5,9 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icoon-192.png">
+<meta name="theme-color" content="#0f1319">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Thuis dashboard (Homey, kids, lijstjes)</title>
 <meta name="claude:search" content="Customizable (themes, backgrounds, photo wallpaper, fonts) family home dashboard for a tablet with nine tabs (reorderable, hideable) and an edit mode to rename, re-icon, hide and regroup devices into custom rooms, favorites, accent color and text size: start overview, lights control, radiator thermostat control, energy monitor (grid, solar, battery), kids chore and reward charts, family calendar (live sync from phone calendars through Homey), shopping list, weekly meal planner and waste collection calendar. Dark touch-friendly UI with a bottom navigation bar. Also known as a smart home wall dashboard or family organizer.">
@@ -128,6 +131,8 @@
   .enrow svg.enf{max-height:300px}
   a.btn{color:inherit;text-decoration:none;display:block}
   .sharebar{font-size:13px;color:var(--muted);text-align:center;margin:4px 0}
+
+  @media(max-width:600px){#date{display:none} header{padding:8px 12px;gap:10px}}
 
   /* nav */
   nav{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10;background:var(--navbg);backdrop-filter:blur(12px);
@@ -505,7 +510,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2026-12-31.2';
+  var APP_VER = '2027-01-01.1';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
