@@ -439,7 +439,7 @@
   <input type="password" id="pin" inputmode="numeric" autocomplete="off" placeholder="bijv. 1234">
   <label class="lb">Back-up van kids, lijsten en weekmenu</label>
   <textarea id="backup" placeholder="Druk op 'Back-up maken' en kopieer de tekst. Plak een back-up hier en druk op 'Terugzetten'."></textarea>
-  <label class="btn" style="text-align:center;display:block;margin-top:8px">🏡 Huis in 3D: nieuw bestand kiezen<input type="file" class="h3in" accept=".html,text/html" style="display:none"></label>
+  <button class="btn" id="h3set" style="display:block;width:100%;margin-top:8px">🏡 Huis in 3D: code invullen</button>
   <div class="actions" style="margin-top:8px"><button class="btn" id="bkMake">Back-up maken</button><button class="btn" id="bkRestore">Terugzetten</button></div>
   <div class="actions" style="margin-top:8px"><button class="btn" id="bkFile">💾 Back-up als bestand</button><label class="btn" style="text-align:center;display:flex;align-items:center;justify-content:center">📂 Bestand terugzetten<input type="file" id="bkIn" accept=".json,application/json" style="display:none"></label></div>
   <div class="actions" style="margin-top:8px"><button class="btn" id="btnTest">🔎 Test verbinding met Homey</button></div>
@@ -510,7 +510,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.1';
+  var APP_VER = '2027-01-01.2';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -866,7 +866,8 @@
   }
 
   /* ---- huis in 3D ----
-     Het 3D-huis zit niet in deze (openbare) pagina. Je kiest één keer het bestand; dat blijft in IndexedDB op de tablet.
+     Het 3D-huis staat versleuteld op de website (huis.bin). Met de code, die je één keer per toestel invult, wordt het hier ontcijferd
+     en in IndexedDB bewaard. huis.json zegt welke versie er staat; een nieuwe versie komt vanzelf binnen.
      Het draait in een iframe en praat via window.huis3d met de Homey. */
   const h3db = fn => new Promise((res, rej) => { const o = indexedDB.open('huis3d', 1); o.onupgradeneeded = () => o.result.createObjectStore('p'); o.onerror = () => rej(o.error);
     o.onsuccess = () => { const t = o.result.transaction('p', 'readwrite'), q = fn(t.objectStore('p')); t.oncomplete = () => { o.result.close(); res(q.result); }; t.onerror = () => { o.result.close(); rej(t.error); }; }; });
@@ -881,13 +882,35 @@
     if (!el.firstChild) { const i = document.createElement('iframe'); i.title = 'Huis in 3D'; i.src = h3; el.append(i); }
   }
   const h3url = t => { if (h3) URL.revokeObjectURL(h3); $('huis3d').replaceChildren(); h3 = t ? URL.createObjectURL(new Blob([t], { type: 'text/html' })) : ''; };
-  function pHuis() {
-    if (h3 === null) { h3 = undefined; h3db(s => s.get('huis')).then(h3url, () => h3url('')).then(render); }
-    return h3 === '' ? `<div class="card"><h3>🏡 Huis in 3D</h3><div class="muted" style="margin:8px 0 14px">Kies één keer het bestand van je 3D-huis. Het blijft alleen op deze tablet.</div><label class="btn primary" style="display:inline-block">📂 Bestand kiezen<input type="file" class="h3in" accept=".html,text/html" style="display:none"></label></div>` : '';
+  const h3get = k => h3db(s => s.get(k)), h3info = async () => { const r = await fetch('huis.json', { cache: 'no-store' }); if (!r.ok) throw new Error('info'); return r.json(); };
+  const h3sleutel = async (code, zout) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(atob(zout), c => c.charCodeAt(0)), iterations: 600000 },
+    await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  async function h3haal(info, key) {   // geeft de pagina terug; gooit 'code' als de sleutel niet past
+    const r = await fetch('huis.bin?v=' + info.v, { cache: 'no-store' }); if (!r.ok) throw new Error('net'); const b = await r.arrayBuffer(); let p;
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16); if (h !== info.v) throw new Error('net');   // half binnen of net vernieuwd
+    try { p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)); } catch { throw new Error('code'); }
+    return new Response(new Blob([p]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   }
-  document.addEventListener('change', async e => { if (!e.target.matches('.h3in') || !e.target.files[0]) return; const t = await e.target.files[0].text(); e.target.value = '';
-    if (!t.startsWith('<!DOCTYPE html><!--huis3d ')) return toast('Dat is niet het bestand van het 3D-huis');
-    try { await h3db(s => s.put(t, 'huis')); h3url(t); render(); toast('Huis in 3D staat op deze tablet'); } catch { toast('Bewaren is niet gelukt'); } });
+  let h3bezig = false;
+  async function h3bewaar(info, key) { const t = await h3haal(info, key); await h3db(s => { s.put({ key, zout: info.zout }, 'sleutel'); s.put(info.v, 'versie'); return s.put(t, 'huis'); }); return t; }
+  async function h3code(code) {
+    code = code.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!code) return; if (h3bezig) { toast('Even geduld, probeer het zo opnieuw'); return; } h3bezig = true; toast('Huis in 3D ophalen, even geduld…', 60e3);
+    try { const info = await h3info(); h3url(await h3bewaar(info, await h3sleutel(code, info.zout))); toast('Huis in 3D staat op dit toestel'); }
+    catch (e) { toast(e.message === 'code' ? 'Deze code klopt niet' : 'Ophalen is niet gelukt, probeer het straks opnieuw', 5000); }
+    h3bezig = false; render();
+  }
+  async function h3check() {   // nieuwe versie? Pas wisselen als niemand het 3D-huis gebruikt
+    if (h3bezig || document.hidden || !window.crypto || !crypto.subtle) return; h3bezig = true;
+    try { const s = await h3get('sleutel'); if (s) { const info = await h3info(); if (info.v !== await h3get('versie') && info.zout === s.zout) { const t = await h3bewaar(info, s.key);
+      const wissel = () => { if (cfg.tab === 'huis' && !saverOn && !sleeping && Date.now() - lastTap < 60e3) return setTimeout(wissel, 15e3); h3url(t); if (cfg.tab === 'huis') render(); }; wissel(); } } } catch {}
+    h3bezig = false;
+  }
+  setTimeout(h3check, 12e3); setInterval(h3check, 5 * 60e3);
+  const h3vraag = () => form({ title: '🏡 Huis in 3D', sub: 'Vul de code in die je van Claude kreeg. Dat hoeft maar één keer op dit toestel; nieuwe versies komen daarna vanzelf.', fields: [{ k: 'c', label: 'Code' }], ok: 'Ophalen', onSave: v => h3code(v.c) });
+  function pHuis() {
+    if (h3 === null) { h3 = undefined; h3get('huis').then(h3url, () => h3url('')).then(render); }
+    return h3 === '' ? `<div class="card"><h3>🏡 Huis in 3D</h3><div class="muted" style="margin:8px 0 14px">Vul één keer de code in. Daarna werkt het 3D-huis zichzelf bij.</div><button class="btn primary" data-act="h3vraag">🔑 Code invullen</button></div>` : '';
+  }
 
   /* ---- start ---- */
   function lights() { return Object.values(devices).filter(d => isLight(d) && d.capabilitiesObj.onoff); }
@@ -2182,6 +2205,7 @@
   const find = (arr, id) => arr.find(x => x.id === id);
   const KIDCOL = [['#ff7ac8', 'Roze'], ['#4cd08a', 'Groen'], ['#6bb7ff', 'Blauw'], ['#ffb938', 'Oranje'], ['#b794ff', 'Paars'], ['#ff6b6b', 'Rood'], ['#2dd4bf', 'Turquoise'], ['#ffd166', 'Geel']];
   const acts = {
+    h3vraag: () => h3vraag(),
     goto: d => { if (d.tab === 'agenda') agPull(); if (d.tab === 'boodschappen' || d.tab === 'start') shopPull(); cfg.tab = d.tab; LS.set('tab', cfg.tab); window.scrollTo(0, 0); render(); },
     settings: () => withPin(openSettings),
     zone: d => { cfg.zone = d.z; LS.set('zone', cfg.zone); render(); },
@@ -2431,6 +2455,7 @@
     refresh(true).then(async () => { if (!online) toast(await diagnose(cfg.ip, cfg.key), 9000); });
   };
   $('btnTest').onclick = async () => { $('testOut').textContent = 'Bezig met testen…'; $('testOut').textContent = await diagnose($('ip').value.trim(), $('key').value.trim()); };
+  $('h3set').onclick = () => { $('ovSet').classList.remove('show'); h3vraag(); };
   $('bkMake').onclick = () => { $('backup').value = JSON.stringify(S); $('backup').select(); };
   $('bkRestore').onclick = () => {
     try { const o = JSON.parse($('backup').value); if (!o.kids || !o.shop) throw 0; Object.assign(S, o); save(); render(); toast('Back-up teruggezet'); }
