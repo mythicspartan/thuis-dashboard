@@ -232,6 +232,12 @@
   body.tabtop{padding-bottom:12px}.tabtop header{padding:5px 14px;gap:12px}.tabtop #huis3d{bottom:0}.tabtop .toast{bottom:24px}.tabtop #date{flex:0 50 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tabtop .status{white-space:nowrap}
   .tabtop nav{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;margin:0 auto;padding:3px;gap:2px;border-radius:18px;box-shadow:none;scrollbar-width:none}.tabtop nav::-webkit-scrollbar{display:none}.tabtop nav button{flex:none;min-width:52px;padding:4px 9px;border-radius:15px}.tabtop nav button .i{font-size:22px}.tabtop header .spacer{display:none}
   @media(max-width:1199px){.tabtop #date,.tabtop #stxt{display:none}}
+  /* kleine dingen in de balk bovenaan: afvaldagen, Vind remote en maandpiek */
+  #balk{display:none}.tabtop #balk{display:flex;gap:6px;flex:none}.balkvol #date,.balkvol .dot:not(.bad)+#stxt{display:none}
+  #balk button{display:flex;align-items:center;gap:7px;height:46px;padding:0 10px;border-radius:13px;background:rgba(var(--w),.06);border:1px solid rgba(var(--w),.12);font-size:12px;line-height:15px;color:var(--muted);white-space:nowrap;text-align:left;touch-action:none;-webkit-touch-callout:none}
+  #balk b{display:block;color:var(--text);font-size:13px}#balk .nu,#balk .nu b{color:#ffb020}#balk .nu{border-color:#ffb020}#balk svg{width:20px;height:20px;fill:none;stroke:var(--c,currentColor);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  #balk .remote{width:46px;padding:0;justify-content:center}#balk .bezig{border-color:var(--ok)}#balk .los{position:relative;z-index:60;box-shadow:0 8px 24px #000a;background:var(--panel2)}
+  .krap1 nav button{min-width:44px;padding:4px 5px}.tabtop header.ontvang{box-shadow:inset 0 0 0 2px var(--on)}.tabtop.balksleep header{z-index:45}
   /* agenda */
   .agweek{display:grid;grid-template-columns:repeat(7,minmax(135px,1fr));gap:8px;overflow-x:auto;padding-bottom:4px}
   .agday{background:var(--panel);border-radius:14px;padding:8px;min-height:180px;border:2px solid transparent}
@@ -421,6 +427,7 @@
 <header>
   <div id="clock">--:--</div><div id="date"></div>
   <div class="spacer"></div>
+  <div id="balk"></div>
   <div class="status"><span class="dot" id="dot"></span><span id="stxt">Verbinden…</span></div>
   <button class="btn" id="btnEdit" aria-label="Aanpassen">✏️</button><button class="btn" id="btnSettings" aria-label="Instellingen">⚙︎</button>
 </header>
@@ -515,7 +522,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.9';
+  var APP_VER = '2027-01-01.10';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -768,6 +775,7 @@
       if (initial || !Object.keys(zones).length) zones = await api('/manager/zones/zone/') || {};
       const all = await api('/manager/devices/device/') || {};
       if (Date.now() - lastInteraction > 1200) { devices = slim(all); energy = extractEnergy(all); }
+      balkPiek = balkMeter && all[balkMeter] ? all[balkMeter].capabilitiesObj?.['measure_power.montly_power_peak']?.value ?? null : null;
       sensors = extractSensors(all); people = extractPeople(all); bats = extractBats(all); cams = extractCams(all);
       { const now = Date.now(); let ch = false; Object.values(sensors).forEach(s => { if (s.contact) { if (!openSince[s.id]) { openSince[s.id] = now; ch = true; } } else if (openSince[s.id]) { delete openSince[s.id]; ch = true; } }); if (ch) LS.set('openSince', openSince); }
       bellCheck(); if (wakeIds().some(id => sensors[id] && sensors[id].motion)) { lastTouch = Date.now(); if (sleeping) wake(); }
@@ -862,6 +870,46 @@
   const breedMq = matchMedia('(min-width:900px)');
   function navPlek() { document.body.classList.toggle('tabtop', breedMq.matches); if (breedMq.matches) document.querySelector('header .spacer').before($('nav')); else $('huis3d').after($('nav')); }
   navPlek(); breedMq.addEventListener('change', () => { navPlek(); render(); });
+  /* ---- kleine dingen in de balk bovenaan ----
+     Afvaldagen, Vind remote en maandpiek staan in de balk of als kaartje in het 3D-huis. Slepen verplaatst ze: uit het 3D-huis naar boven (brug.js), of hier lang indrukken en omlaag. */
+  let balkIn = LS.get('balk', ['afval', 'remote']), balkMeter = LS.get('balkMeter', null), balkPiek = null, balkToont = [], balkHtml = '', balkSleep = null, balkStil = 0;
+  const balkIco = (d, c) => `<svg viewBox="0 0 24 24" aria-hidden="true"${c ? ` style="--c:${c}"` : ''}><path d="${d}"/></svg>`;
+  const BALK_AFVAL = [[/rest|huisvuil/i, 'Huisvuil', '#9aa4ad'], [/papier|karton/i, 'Papier', '#ffd23f'], [/glas/i, 'Glas', '#5fe0e6'], [/pmd|plastic/i, 'PMD', '#4db3ff'], [/gft|keuken|groente/i, 'GFT', '#5fd37a']];
+  function balkAfval() {
+    const uit = []; for (const x of afvalNext()) { const s = BALK_AFVAL.find(q => q[0].test(x.a.t)); if (s && !uit.some(u => u.n === s[1])) uit.push({ n: s[1], c: s[2], d: daysTo(x.d), w: x.d }); }
+    return uit.slice(0, 2).map(x => `<button data-b="afval" class="${x.d <= 1 ? 'nu' : ''}">${balkIco('M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', x.c)}<span>${x.n}<b>${x.d <= 0 ? 'vandaag' : x.d === 1 ? 'morgen' : fmtD(x.w).replace(/\./g, '')}</b></span></button>`);
+  }
+  function balkTeken() {
+    const el = $('balk'), B = document.body, nav = $('nav'); if (balkSleep) return;
+    const A = breedMq.matches && balkIn.includes('afval') ? balkAfval() : [], R = balkIn.includes('remote') ? [`<button data-b="remote" class="remote ${(hwBusy.remote || 0) > Date.now() ? 'bezig' : ''}" aria-label="Vind remote">${balkIco('M8 2h8v20H8zM12 6h.01M10 11h4M10 14h4M10 17h4', '#5fe0e6')}</button>`] : [];
+    const P = balkIn.includes('piek') && typeof balkPiek === 'number' ? [`<button data-b="piek">${balkIco('M3 20h18M6 20v-6M11 20V5M16 20v-9', '#ff8fb1')}<span>Maandpiek<b>${(balkPiek / 1000).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kW</b></span></button>`] : [];
+    const html = breedMq.matches ? [A, P, R] : [[], [], []], sleutel = JSON.stringify([html, innerWidth, nav.childElementCount, nav.textContent.length, $('dot').className]); if (sleutel === balkHtml) return; balkHtml = sleutel;
+    // wat niet past valt weg (en blijft dan een kaartje in het 3D-huis): eerst smallere tabs, dan de tweede afvaldag, de maandpiek, de afvaldagen en de remote
+    for (const [krap, a, pk, rm] of [[0, 2, 1, 1], [1, 2, 1, 1], [1, 1, 1, 1], [1, 1, 0, 1], [1, 0, 0, 1], [0, 0, 0, 0]]) {
+      const d = [...html[0].slice(0, a), ...(pk ? html[1] : []), ...(rm ? html[2] : [])]; el.innerHTML = d.join(''); B.classList.toggle('balkvol', d.length > 0); B.classList.toggle('krap1', !!krap);
+      balkToont = [a && html[0].length && 'afval', pk && html[1].length && 'piek', rm && html[2].length && 'remote'].filter(Boolean);
+      if (nav.scrollWidth <= nav.clientWidth + 1 && document.querySelector('header').scrollWidth <= innerWidth + 1) break;
+    }
+  }
+  function balkZet(id, aan, meter) {
+    if (!['afval', 'remote', 'piek'].includes(id)) return false;
+    balkIn = balkIn.filter(x => x !== id); if (aan) balkIn.push(id); LS.set('balk', balkIn);
+    if (meter) { balkMeter = meter; LS.set('balkMeter', meter); refresh(); }
+    balkTeken(); const ok = !aan || id === 'piek' || balkToont.includes(id);
+    toast(!ok ? 'Daarvoor is de balk te vol' : aan ? 'Staat nu in de balk. Lang indrukken en omlaag slepen zet het terug.' : 'Staat weer op de tab Huis', 4000); return ok;
+  }
+  {
+    const el = $('balk'); let t = 0;
+    el.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || !e.isPrimary) return; const s = { b, id: b.dataset.b, nr: e.pointerId, x: e.clientX, y: e.clientY }; clearTimeout(t);
+      el.onpointermove = m => { if (m.pointerId !== s.nr) return; const dx = m.clientX - s.x, dy = m.clientY - s.y; if (!balkSleep) { if (Math.hypot(dx, dy) > 10) clearTimeout(t); return; } s.b.style.transform = `translate(${dx}px,${dy}px)`; };
+      t = setTimeout(() => { balkSleep = s; try { el.setPointerCapture(s.nr); } catch {} s.b.classList.add('los'); document.body.classList.add('balksleep'); navigator.vibrate?.(25); }, 450); });
+    for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { clearTimeout(t); el.onpointermove = null; const s = balkSleep; if (!s || e.pointerId !== s.nr) return; balkSleep = null; balkStil = Date.now() + 400; document.body.classList.remove('balksleep'); s.b.classList.remove('los'); s.b.style.transform = '';
+      if (n === 'pointerup' && e.clientY > document.querySelector('header').getBoundingClientRect().bottom + 20) balkZet(s.id, false); });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || Date.now() < balkStil) return; const id = b.dataset.b;
+      if (id === 'remote') { if ((hwBusy.remote || 0) < Date.now()) { hwBusy.remote = Date.now() + 3000; balkTeken(); acts.hwFlow({ k: 'remote' }); } } else acts.goto({ tab: id === 'afval' ? 'afval' : 'energie' }); });
+    setInterval(balkTeken, 1000); addEventListener('resize', balkTeken);
+  }
   function render() {
     if (hwDrag) return;
     if (!visibleTabs().some(t => t[0] === cfg.tab)) cfg.tab = homeTab();
@@ -886,6 +934,7 @@
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
     saver: () => startSaver(true),   // knop Screensaver in het 3D-huis
     vers: () => Promise.race([Promise.all([agPull(), shopPull()]), new Promise(k => setTimeout(k, 6000))]),   // eerst ophalen, zodat het eerste beeld al klopt
+    balk: { lijst: () => balkToont, kan: () => breedMq.matches, zet: (id, aan, meter) => balkZet(id, aan, meter), boven: b => document.querySelector('header').classList.toggle('ontvang', !!b), zeg: t => toast(t, 4000) },   // zie balkTeken
     afval: () => afvalTypes().flatMap(x => x.dates.map(d => ({ date: dkey(d), t: x.a.t }))),   // zelfde ophaaldagen als de tab Afval
     boodschapBij: async ts => {   // toevoegen vanuit het 3D-huis; `later` = staat op de lijst, maar Homey heeft het nog niet (gaat vanzelf opnieuw)
       const uit = ts.map(t => String(t || '').trim()).filter(Boolean).map(t => ({ text: t, nieuw: addShop(t) }));
