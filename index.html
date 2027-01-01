@@ -228,6 +228,10 @@
   .banner{background:rgba(255,107,107,.15);border:1px solid var(--bad);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}
   #testOut{white-space:pre-wrap;user-select:text;-webkit-user-select:text}
   nav{max-width:98vw;overflow-x:auto} nav button{min-width:64px;padding:8px 10px}
+  /* breed scherm: de tabs staan in de balk bovenaan, zodat de hele hoogte voor het dashboard is */
+  body.tabtop{padding-bottom:12px}.tabtop header{padding:5px 14px;gap:12px}.tabtop #huis3d{bottom:0}.tabtop .toast{bottom:24px}.tabtop #date{flex:0 50 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tabtop .status{white-space:nowrap}
+  .tabtop nav{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;margin:0 auto;padding:3px;gap:2px;border-radius:18px;box-shadow:none;scrollbar-width:none}.tabtop nav::-webkit-scrollbar{display:none}.tabtop nav button{flex:none;min-width:52px;padding:4px 9px;border-radius:15px}.tabtop nav button .i{font-size:22px}.tabtop header .spacer{display:none}
+  @media(max-width:1199px){.tabtop #date,.tabtop #stxt{display:none}}
   /* agenda */
   .agweek{display:grid;grid-template-columns:repeat(7,minmax(135px,1fr));gap:8px;overflow-x:auto;padding-bottom:4px}
   .agday{background:var(--panel);border-radius:14px;padding:8px;min-height:180px;border:2px solid transparent}
@@ -511,7 +515,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.8';
+  var APP_VER = '2027-01-01.9';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -854,6 +858,10 @@
   function renderNav() {
     $('nav').innerHTML = visibleTabs().map(([k, i, l]) => `<button data-act="goto" data-tab="${k}" class="${cfg.tab === k ? 'active' : ''}"><span class="i">${i}</span>${l}</button>`).join('');
   }
+  /* Vanaf 900 px breed staan de tabs in de balk bovenaan, smaller (telefoon, tablet rechtop) onderaan. */
+  const breedMq = matchMedia('(min-width:900px)');
+  function navPlek() { document.body.classList.toggle('tabtop', breedMq.matches); if (breedMq.matches) document.querySelector('header .spacer').before($('nav')); else $('huis3d').after($('nav')); }
+  navPlek(); breedMq.addEventListener('change', () => { navPlek(); render(); });
   function render() {
     if (hwDrag) return;
     if (!visibleTabs().some(t => t[0] === cfg.tab)) cfg.tab = homeTab();
@@ -1758,7 +1766,7 @@
     const rows = Math.ceil((Math.round((last - st) / 864e5) + 1) / 7), days = [...Array(rows * 7)].map((_, i) => addD(st, i)), tk = today();
     const oc = occurrences(days[0], days[days.length - 1]), by = {};
     oc.forEach(o => (by[o.day] ||= []).push(o));
-    const rh = Math.max(124, Math.floor((innerHeight - 330) / rows)), fit = Math.max(2, Math.floor((rh - 28) / 19));
+    const rh = Math.max(124, Math.floor((innerHeight - (breedMq.matches ? 246 : 330)) / rows)), fit = Math.max(2, Math.floor((rh - 28) / 19));
     const head = days.slice(0, 7).map(d => `<div class="wd">${d.toLocaleDateString('nl-BE', { weekday: 'short' })}</div>`).join('');
     const cells = days.map(d => { const k = dkey(d), l = (by[k] || []).sort((a, b) => !!b.allday - !!a.allday || (a.time || '').localeCompare(b.time || '')), n = l.length > fit ? fit - 1 : fit;
       return `<div class="md ${d.getMonth() !== mon ? 'out' : ''} ${k === tk ? 'today' : ''}" data-act="agDay" data-d="${k}"><span class="dn">${d.getDate()}</span>${l.slice(0, n).map(o => `<button class="eva" style="--c:${pColor(o.e.who)}" data-act="agEdit" data-id="${o.e.id}">${o.time && !o.allday && !o.cont ? `<span class="t">${esc(o.time)}</span>` : ''}${esc(o.e.t)}</button>`).join('')}${l.length > n ? `<button class="more" data-act="agDay" data-d="${k}">+${l.length - n} meer</button>` : ''}</div>`; }).join('');
