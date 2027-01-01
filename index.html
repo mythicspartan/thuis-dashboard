@@ -525,7 +525,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.12';
+  var APP_VER = '2027-01-01.13';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -772,11 +772,12 @@
     try { const j = await r.json(); return '✅ Verbonden! ' + Object.keys(j).length + ' apparaten gevonden.'; } catch { return '⚠️ Onverwacht antwoord van Homey.'; }
   }
 
+  let h3alle = null;   // laatste stand van alle apparaten, ook voor het 3D-huis
   async function refresh(initial) {
     if (!cfg.ip || !cfg.key) { setStatus(false, 'Niet ingesteld'); return; }
     try {
       if (initial || !Object.keys(zones).length) zones = await api('/manager/zones/zone/') || {};
-      const all = await api('/manager/devices/device/') || {};
+      const all = await api('/manager/devices/device/') || {}; h3alle = { t: Date.now(), d: all };
       if (Date.now() - lastInteraction > 1200) { devices = slim(all); energy = extractEnergy(all); }
       balkPiek = balkMeter && all[balkMeter] ? all[balkMeter].capabilitiesObj?.['measure_power.montly_power_peak']?.value ?? null : null;
       sensors = extractSensors(all); people = extractPeople(all); bats = extractBats(all); cams = extractCams(all);
@@ -964,6 +965,7 @@
   let h3sv = false, h3laadt = null, h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
   window.huis3d = { api, zichtbaar: () => (h3sv || cfg.tab === 'huis' && !saverOn) && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; },
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
+    apparaten: () => h3alle,
     saver: () => startSaver(true),   // knop Screensaver in het 3D-huis
     vers: () => Promise.race([Promise.all([agPull(), shopPull()]), new Promise(k => setTimeout(k, 6000))]),   // eerst ophalen, zodat het eerste beeld al klopt
     balk: { lijst: () => balkToont, kan: () => breedMq.matches, zet: (id, aan, meter, x) => balkZet(id, aan, meter, x), draai: (fn, kan) => { balkDraai = fn; if (kan !== balkKan) { balkKan = kan; balkTeken(); } }, boven: b => document.querySelector('header').classList.toggle('ontvang', !!b), zeg: t => toast(t, 4000) },   // zie balkTeken
