@@ -511,7 +511,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.6';
+  var APP_VER = '2027-01-01.7';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -878,6 +878,12 @@
     saver: () => startSaver(true),   // knop Screensaver in het 3D-huis
     vers: () => Promise.race([Promise.all([agPull(), shopPull()]), new Promise(k => setTimeout(k, 6000))]),   // eerst ophalen, zodat het eerste beeld al klopt
     afval: () => afvalTypes().flatMap(x => x.dates.map(d => ({ date: dkey(d), t: x.a.t }))),   // zelfde ophaaldagen als de tab Afval
+    boodschapBij: async ts => {   // toevoegen vanuit het 3D-huis; `later` = staat op de lijst, maar Homey heeft het nog niet (gaat vanzelf opnieuw)
+      const uit = ts.map(t => String(t || '').trim()).filter(Boolean).map(t => ({ text: t, nieuw: addShop(t) }));
+      if (!uit.length) throw new Error('Geen boodschap ingevuld.');
+      save(); clearTimeout(shopSendT); await shopSend();
+      return { added: uit.filter(x => x.nieuw).map(x => ({ text: x.text })), bestond: uit.filter(x => !x.nieuw).map(x => x.text), later: shopOn() && ['novar', 'scope', 'net'].includes(shopSt.err) };
+    },
     boodschappen: () => { shopPull(); return S.shop.filter(i => !i.done).map(i => i.t); } };
   function h3paint() {
     const el = $('huis3d'), aan = (cfg.tab === 'huis' || h3sv) && !!h3; el.hidden = !aan; el.classList.toggle('vol', h3sv); clearTimeout(h3uit);
@@ -2803,10 +2809,11 @@
   function svClock(move) {
     const n = new Date(), c = $('svC'), nowS = pad(n.getHours()) + ':' + pad(n.getMinutes()), t0 = new Date(); t0.setHours(12, 0, 0, 0);
     c.querySelector('.t').textContent = nowS; c.querySelector('.d').textContent = n.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
-    let nx = null; try { nx = occurrences(t0, t0).find(o => o.time && o.time >= nowS); } catch {}
+    const huis = $('saver').classList.contains('huis');   // het 3D-huis toont zelf de eerstvolgende afspraken en ophaaldagen
+    let nx = null; if (!huis) try { nx = occurrences(t0, t0).find(o => o.time && o.time >= nowS); } catch {}
     c.querySelector('.x').textContent = [wx && wx.cur ? WMO(wx.cur.weather_code)[0] + ' ' + Math.round(wx.cur.temperature_2m) + '°' : '', nx ? nx.time + ' ' + nx.e.t : ''].filter(Boolean).join('  ·  ');
-    if (move && $('saver').classList.contains('huis')) {   // in een hoek, zodat het huis vrij blijft; elke minuut een andere
-      const k = svHoek++ % 4, x = 2 + Math.random() * 2, y = 3 + Math.random() * 3;
+    if (move && huis) {   // in een hoek, zodat het huis vrij blijft; elke minuut een andere. Breed: niet rechtsonder, smal: alleen onderaan, want daar staan de afspraken
+      const H = innerWidth >= 900 ? [0, 2, 3] : [3, 1], k = H[svHoek++ % H.length], x = 2 + Math.random() * 2, y = 3 + Math.random() * 3;
       c.style.left = k === 1 || k === 2 ? innerWidth * (1 - x / 100) - c.offsetWidth + 'px' : x + 'vw'; c.style.top = k === 1 || k === 3 ? innerHeight * (1 - y / 100) - c.offsetHeight + 'px' : y + 'vh'; }
     else if (move) { c.style.left = (4 + Math.random() * 44) + 'vw'; c.style.top = (6 + Math.random() * 50) + 'vh'; }
   }
