@@ -396,6 +396,7 @@
   .hcv.slL{animation:slL .28s ease-out}.hcv.slR{animation:slR .28s ease-out}
   @keyframes slL{from{transform:translateX(60px);opacity:0}}@keyframes slR{from{transform:translateX(-60px);opacity:0}}
   #saver{position:fixed;inset:0;z-index:44;background:#000;display:none;overflow:hidden;cursor:pointer}#saver.show{display:block}
+  #saver.show.huis{background:none}#saver.huis .svimg{display:none}#saver.huis .svc .t{font-size:84px}#saver.huis .svc .d{font-size:22px}#saver.huis .svc .x{font-size:17px}#huis3d.vol{z-index:43;top:0!important;bottom:0;background:#12161b}
   #saver.nopic{background:radial-gradient(circle at 30% 30%,#1d2a3a,#000 70%)}
   #saver .svimg{position:absolute;inset:-4%;background-size:cover;background-position:center;opacity:0;transition:opacity 2.5s;animation:kb 40s ease-in-out infinite alternate}
   #saver .svimg.on{opacity:1}
@@ -510,7 +511,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.2';
+  var APP_VER = '2027-01-01.3';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -871,17 +872,18 @@
      Het draait in een iframe en praat via window.huis3d met de Homey. */
   const h3db = fn => new Promise((res, rej) => { const o = indexedDB.open('huis3d', 1); o.onupgradeneeded = () => o.result.createObjectStore('p'); o.onerror = () => rej(o.error);
     o.onsuccess = () => { const t = o.result.transaction('p', 'readwrite'), q = fn(t.objectStore('p')); t.oncomplete = () => { o.result.close(); res(q.result); }; t.onerror = () => { o.result.close(); rej(t.error); }; }; });
-  let h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
-  window.huis3d = { api, zichtbaar: () => cfg.tab === 'huis' && !saverOn && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; },
+  let h3sv = false, h3laadt = null, h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
+  window.huis3d = { api, zichtbaar: () => (h3sv || cfg.tab === 'huis' && !saverOn) && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; },
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
     boodschappen: () => { shopPull(); return S.shop.filter(i => !i.done).map(i => i.t); } };
   function h3paint() {
-    const el = $('huis3d'), aan = cfg.tab === 'huis' && !!h3; el.hidden = !aan; clearTimeout(h3uit);
+    const el = $('huis3d'), aan = (cfg.tab === 'huis' || h3sv) && !!h3; el.hidden = !aan; el.classList.toggle('vol', h3sv); clearTimeout(h3uit);
     if (!aan) { if (el.firstChild) h3uit = setTimeout(() => el.replaceChildren(), 5 * 60e3); return; }   // na 5 minuten het geheugen vrijgeven
     el.style.top = Math.round(document.querySelector('header').getBoundingClientRect().height) + 'px';
     if (!el.firstChild) { const i = document.createElement('iframe'); i.title = 'Huis in 3D'; i.src = h3; el.append(i); }
   }
   const h3url = t => { if (h3) URL.revokeObjectURL(h3); $('huis3d').replaceChildren(); h3 = t ? URL.createObjectURL(new Blob([t], { type: 'text/html' })) : ''; };
+  const h3laad = () => h3laadt ||= h3get('huis').then(h3url, () => h3url(''));
   const h3get = k => h3db(s => s.get(k)), h3info = async () => { const r = await fetch('huis.json', { cache: 'no-store' }); if (!r.ok) throw new Error('info'); return r.json(); };
   const h3sleutel = async (code, zout) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: Uint8Array.from(atob(zout), c => c.charCodeAt(0)), iterations: 600000 },
     await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
@@ -902,13 +904,13 @@
   async function h3check() {   // nieuwe versie? Pas wisselen als niemand het 3D-huis gebruikt
     if (h3bezig || document.hidden || !window.crypto || !crypto.subtle) return; h3bezig = true;
     try { const s = await h3get('sleutel'); if (s) { const info = await h3info(); if (info.v !== await h3get('versie') && info.zout === s.zout) { const t = await h3bewaar(info, s.key);
-      const wissel = () => { if (cfg.tab === 'huis' && !saverOn && !sleeping && Date.now() - lastTap < 60e3) return setTimeout(wissel, 15e3); h3url(t); if (cfg.tab === 'huis') render(); }; wissel(); } } } catch {}
+      const wissel = () => { if (cfg.tab === 'huis' && !saverOn && !sleeping && Date.now() - lastTap < 60e3) return setTimeout(wissel, 15e3); h3url(t); if (h3sv) svHuis(); else if (cfg.tab === 'huis') render(); }; wissel(); } } } catch {}
     h3bezig = false;
   }
   setTimeout(h3check, 12e3); setInterval(h3check, 5 * 60e3);
   const h3vraag = () => form({ title: '🏡 Huis in 3D', sub: 'Vul de code in die je van Claude kreeg. Dat hoeft maar één keer op dit toestel; nieuwe versies komen daarna vanzelf.', fields: [{ k: 'c', label: 'Code' }], ok: 'Ophalen', onSave: v => h3code(v.c) });
   function pHuis() {
-    if (h3 === null) { h3 = undefined; h3get('huis').then(h3url, () => h3url('')).then(render); }
+    if (h3 === null) h3laad().then(render);
     return h3 === '' ? `<div class="card"><h3>🏡 Huis in 3D</h3><div class="muted" style="margin:8px 0 14px">Vul één keer de code in. Daarna werkt het 3D-huis zichzelf bij.</div><button class="btn primary" data-act="h3vraag">🔑 Code invullen</button></div>` : '';
   }
 
@@ -2187,7 +2189,7 @@
       sh.innerHTML = `<h3>✏️ Aanpassen</h3><div class="z">Pas het dashboard aan. Alles wordt op deze tablet bewaard (en zit in de back-up bij ⚙︎).</div>
         <div class="menu"><button class="btn" id="mEdit">${editMode ? '✅ Bewerkmodus uitzetten' : '✏️ Bewerkmodus: blokken op het startscherm verplaatsen, toevoegen en van formaat veranderen, tegels, kamers en radiatoren aanpassen'}</button>
         <button class="btn" id="mDev">➕ Apparaat toevoegen of terugzetten</button><button class="btn" id="mRoom">🏷️ Kamer toevoegen</button>
-        <button class="btn" id="mTabs">🗂️ Tabbladen: volgorde en zichtbaarheid</button><button class="btn" id="mSync">📅 Agenda koppelen / synchroniseren</button><button class="btn" id="mPers">👥 Personen in de agenda</button><button class="btn" id="mStyle">🎨 Stijl en achtergrond (thema, foto, lettertype…)</button><button class="btn" id="mKids">🧒 Kinderen: namen, icoon, toevoegen</button><button class="btn" id="mAlerts">🔔 Meldingen bovenaan kiezen</button><button class="btn" id="mLeak">💧 Stappenplan bij waterlek</button><button class="btn" id="mSaver">🖼️ Schermbeveiliging: klok met foto's</button><button class="btn" id="mNight">🌙 Nachtmodus en scherm</button><button class="btn" id="mBat">🔋 Batterijen bekijken</button></div>
+        <button class="btn" id="mTabs">🗂️ Tabbladen: volgorde en zichtbaarheid</button><button class="btn" id="mSync">📅 Agenda koppelen / synchroniseren</button><button class="btn" id="mPers">👥 Personen in de agenda</button><button class="btn" id="mStyle">🎨 Stijl en achtergrond (thema, foto, lettertype…)</button><button class="btn" id="mKids">🧒 Kinderen: namen, icoon, toevoegen</button><button class="btn" id="mAlerts">🔔 Meldingen bovenaan kiezen</button><button class="btn" id="mLeak">💧 Stappenplan bij waterlek</button><button class="btn" id="mSaver">🖼️ Schermbeveiliging: je huis of foto's</button><button class="btn" id="mNight">🌙 Nachtmodus en scherm</button><button class="btn" id="mBat">🔋 Batterijen bekijken</button></div>
         <div class="actions"><button class="btn primary" id="mClose">Klaar</button></div>`;
       $('mClose').onclick = () => $('ovForm').classList.remove('show');
       $('mEdit').onclick = () => { $('ovForm').classList.remove('show'); setEdit(!editMode); };
@@ -2775,42 +2777,65 @@
     return { all: async () => (await use()) ? lim(tx('readonly', s => s.getAll())) : lsAll(),
       put: async v => { if (await use()) return lim(tx('readwrite', s => s.put(v))); const a = lsAll().concat(v); try { localStorage.setItem('svpics', JSON.stringify(a)); } catch { throw new Error('vol'); } },
       del: async id => (await use()) ? lim(tx('readwrite', s => s.delete(id))) : LS.set('svpics', lsAll().filter(p => p.id !== id)) }; })();
-  const saverCfg = () => (S.saver = Object.assign({ on: true, after: 3, every: 20 }, S.saver || {}));
+  const saverCfg = () => Object.assign(S.saver ||= {}, { on: true, after: 3, every: 20, ...S.saver });   // zelfde object houden: het venster schrijft erin
   function shrink(f, max, q) { return new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(f);
     im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', q)); };
     im.onerror = () => { URL.revokeObjectURL(u); rej(); }; im.src = u; }); }
   function svShow() { const a = $(svLayer ? 'svA' : 'svB'), b = $(svLayer ? 'svB' : 'svA'); if (!svPics || !svPics.length) { a.classList.remove('on'); b.classList.remove('on'); return; }
     a.style.backgroundImage = `url("${svPics[svI]}")`; a.classList.add('on'); b.classList.remove('on'); svLayer ^= 1; }
+  let svHoek = 0;
   function svClock(move) {
     const n = new Date(), c = $('svC'), nowS = pad(n.getHours()) + ':' + pad(n.getMinutes()), t0 = new Date(); t0.setHours(12, 0, 0, 0);
     c.querySelector('.t').textContent = nowS; c.querySelector('.d').textContent = n.toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
     let nx = null; try { nx = occurrences(t0, t0).find(o => o.time && o.time >= nowS); } catch {}
     c.querySelector('.x').textContent = [wx && wx.cur ? WMO(wx.cur.weather_code)[0] + ' ' + Math.round(wx.cur.temperature_2m) + '°' : '', nx ? nx.time + ' ' + nx.e.t : ''].filter(Boolean).join('  ·  ');
-    if (move) { c.style.left = (4 + Math.random() * 44) + 'vw'; c.style.top = (6 + Math.random() * 50) + 'vh'; }
+    if (move && $('saver').classList.contains('huis')) {   // in een hoek, zodat het huis vrij blijft; elke minuut een andere
+      const k = svHoek++ % 4, x = 2 + Math.random() * 2, y = 3 + Math.random() * 3;
+      c.style.left = k === 1 || k === 2 ? innerWidth * (1 - x / 100) - c.offsetWidth + 'px' : x + 'vw'; c.style.top = k === 1 || k === 3 ? innerHeight * (1 - y / 100) - c.offsetHeight + 'px' : y + 'vh'; }
+    else if (move) { c.style.left = (4 + Math.random() * 44) + 'vw'; c.style.top = (6 + Math.random() * 50) + 'vh'; }
+  }
+  const svWat = () => h3 && saverCfg().wat !== 'foto' ? 'huis' : 'foto';   // staat het 3D-huis op dit toestel, dan is dat de keuze tot iemand foto's kiest
+  /* Het 3D-huis onder de klok. Tot het geladen is (en als dat niet lukt) blijven de foto's staan. */
+  async function svHuis() {
+    await h3laad(); if (!saverOn || svWat() !== 'huis') return;
+    h3sv = true; $('saver').classList.remove('huis'); h3paint(); const f = $('huis3d').firstChild, t0 = Date.now();
+    const weg = () => !saverOn || !h3sv || $('huis3d').firstChild !== f;
+    while (!weg() && Date.now() - t0 < 60e3) {
+      const R = f.contentWindow && f.contentWindow.huisRust;
+      if (R && f.contentWindow.document.querySelector('.echtvlak canvas')) { if (R.start({ klok: false, gast: true, elke: 45, stop: () => { if (!weg()) stopSaver(); } })) { await new Promise(k => setTimeout(k, 1500)); for (let i = 0; i < 60 && !weg() && f.contentDocument.body.classList.contains('rustwissel'); i++) await new Promise(k => setTimeout(k, 500)); if (!weg()) { $('saver').classList.add('huis'); svClock(true); } return; } break; }
+      await new Promise(k => setTimeout(k, 500));
+    }
+    if (!weg()) { h3sv = false; h3paint(); }
   }
   async function startSaver() {
     if (saverOn) return; saverOn = true; const el = $('saver'); el.classList.add('show');
     if (cfg.tab !== 'start' || pg !== 0) { cfg.tab = 'start'; pg = 0; LS.set('tab', 'start'); LS.set('page', 0); render(); }
-    el.classList.add('nopic'); svClock(true);
+    el.classList.add('nopic'); el.classList.remove('huis'); svClock(true); svHuis();
     if (!svPics) { try { svPics = (await Promise.race([idb.all(), new Promise((_, rej) => setTimeout(rej, 4000))])).filter(p => !p.bg).map(p => p.data); } catch { svPics = []; } }
     if (!saverOn) return; el.classList.toggle('nopic', !svPics.length); svI = Math.floor(Math.random() * Math.max(1, svPics.length)); svShow(); svClock(true);
     clearInterval(svT); let n = 0;
     svT = setInterval(() => { if (!saverOn) return; n += 5; svClock(n % 60 === 0); if (svPics.length > 1 && n % saverCfg().every === 0) { svI = (svI + 1) % svPics.length; svShow(); } }, 5000);
   }
-  function stopSaver() { saverOn = false; clearInterval(svT); $('saver').classList.remove('show'); lastTap = Date.now(); }
+  function stopSaver() {
+    saverOn = false; clearInterval(svT); if (h3sv) { h3sv = false; try { $('huis3d').firstChild.contentWindow.huisRust.stop(); } catch {} $('saver').classList.remove('huis'); h3paint(); }
+    $('saver').classList.remove('show'); lastTap = Date.now(); }
   $('saver').addEventListener('click', e => { e.stopPropagation(); stopSaver(); });
   async function openSaver() {
     const SV = saverCfg(), sh = $('sheetForm'); let pics = []; try { pics = (await idb.all()).filter(p => !p.bg); } catch { toast('Foto-opslag is niet beschikbaar in deze browser'); }
+    await h3laad();
     const draw = () => {
-      sh.innerHTML = `<h3>🖼️ Schermbeveiliging</h3><div class="z">Na een tijd zonder aanraken toont de tablet een grote klok over je eigen foto's. De klok schuift elke minuut een stukje op, zodat het scherm niet inbrandt. Tik om terug te gaan; je komt dan op de eerste startpagina.</div>
+      const huis = svWat() === 'huis';
+      sh.innerHTML = `<h3>🖼️ Schermbeveiliging</h3><div class="z">Na een tijd zonder aanraken toont de tablet een klok over ${h3 ? 'je huis in 3D of ' : ''}je eigen foto's. De klok schuift elke minuut een stukje op, zodat het scherm niet inbrandt. Tik om terug te gaan; je komt dan op de eerste startpagina.</div>
         <label class="pick"><input type="checkbox" id="sv_on" ${SV.on ? 'checked' : ''}><span>Schermbeveiliging aan</span></label>
         <label class="lb" for="sv_a">Starten na</label><select id="sv_a">${[1, 2, 3, 5, 10, 15, 30].map(v => `<option value="${v}" ${SV.after === v ? 'selected' : ''}>${v} minu${v === 1 ? 'ut' : 'ten'} zonder aanraken</option>`).join('')}</select>
-        <label class="lb" for="sv_e">Andere foto elke</label><select id="sv_e">${[[10, '10 seconden'], [20, '20 seconden'], [30, '30 seconden'], [60, '1 minuut'], [120, '2 minuten']].map(([v, l]) => `<option value="${v}" ${SV.every === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${h3 ? `<label class="lb" for="sv_w">Wat wil je zien</label><select id="sv_w"><option value="huis" ${huis ? 'selected' : ''}>🏡 Mijn huis</option><option value="foto" ${huis ? '' : 'selected'}>🖼️ Foto's</option></select>` : ''}
+        ${huis ? '<div class="help">Je ziet je huis afwisselend van buiten en per verdieping, met de lampen en deuren zoals ze nu zijn.</div>' : ''}<div ${huis ? 'style="display:none"' : ''}><label class="lb" for="sv_e">Andere foto elke</label><select id="sv_e">${[[10, '10 seconden'], [20, '20 seconden'], [30, '30 seconden'], [60, '1 minuut'], [120, '2 minuten']].map(([v, l]) => `<option value="${v}" ${SV.every === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <label class="lb">Foto's (${pics.length})</label><div class="svgrid">${pics.map(p => `<div style="background-image:url('${p.data}')"><button data-del="${esc(p.id)}" aria-label="Verwijderen">✕</button></div>`).join('')}<label class="svadd" title="Foto's toevoegen">＋<input type="file" id="sv_f" accept="image/*" multiple style="display:none"></label></div>
-        <div class="help">De foto's blijven alleen op deze tablet en zitten niet in de back-up. Zonder foto's zie je de klok op een donkere achtergrond.</div>
+        <div class="help">De foto's blijven alleen op deze tablet en zitten niet in de back-up. Zonder foto's zie je de klok op een donkere achtergrond.</div></div>
         <div class="actions"><button class="btn" id="sv_now">Nu bekijken</button><button class="btn primary" id="sv_ok">Klaar</button></div>`;
       const upd = () => { SV.on = $('sv_on').checked; SV.after = +$('sv_a').value; SV.every = +$('sv_e').value; save(); };
       ['sv_on', 'sv_a', 'sv_e'].forEach(i => $(i).onchange = upd);
+      if ($('sv_w')) $('sv_w').onchange = () => { SV.wat = $('sv_w').value; upd(); draw(); };
       $('sv_ok').onclick = () => { upd(); $('ovForm').classList.remove('show'); };
       $('sv_now').onclick = () => { upd(); $('ovForm').classList.remove('show'); startSaver(); };
       sh.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await idb.del(b.dataset.del); pics = pics.filter(p => p.id !== b.dataset.del); svPics = null; draw(); } catch { toast('Verwijderen mislukt'); } });
