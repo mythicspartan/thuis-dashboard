@@ -511,7 +511,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.4';
+  var APP_VER = '2027-01-01.5';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -2056,8 +2056,21 @@
     const L = S.afvalLN; if (!L || L.src !== 'api' || lnRefresh.busy) return false;
     if (!force && Date.now() - (L.fetched || 0) < 6 * 3600e3) return false;
     lnRefresh.busy = true;
-    try { const evs = await lnFetchEvents(L); if (!evs.length) throw new Error('leeg'); L.events = evs; L.fetched = Date.now(); save(); if (cfg.tab === 'afval' || cfg.tab === 'start') render(); return true; }
+    try { const evs = await lnFetchEvents(L); if (!evs.length) throw new Error('leeg'); L.events = evs; L.fetched = Date.now(); save(); afvalDeel(); if (cfg.tab === 'afval' || cfg.tab === 'start') render(); return true; }
     catch { return false; } finally { lnRefresh.busy = false; }
+  }
+  /* Zet de ophaaldagen in de Logic-variabele AFVAL van de Homey ({ ts, events: [{ date, t }] }), zodat ook andere schermen in huis ze kunnen lezen. Alleen datum en soort, geen adres.
+     Een toestel zonder dagen schrijft niets, en een ouder lijstje overschrijft geen nieuwer. */
+  async function afvalDeel() {
+    if (!cfg.ip || !cfg.key || afvalDeel.busy) return; afvalDeel.busy = true;
+    try {
+      const events = afvalTypes().flatMap(x => x.dates.map(d => ({ date: dkey(d), t: x.a.t }))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.t.localeCompare(b.t)).slice(0, 250); if (!events.length) return;
+      const v = Object.values(await api('/manager/logic/variable/') || {}).find(x => x.name === 'AFVAL'); if (!v) return;
+      let o = null; try { o = JSON.parse(v.value); } catch {}
+      const ts = S.afvalLN && S.afvalLN.fetched || 0;
+      if (o && o.events && o.events.length && ((o.ts || 0) > ts || JSON.stringify(o.events) === JSON.stringify(events))) return;
+      await setVar(v.id, JSON.stringify({ ts, events }));
+    } catch {} finally { afvalDeel.busy = false; }
   }
   function openLN() {
     const st = { step: 1, g: null, s: null }, sh = $('sheetForm'); let timer;
@@ -2886,7 +2899,7 @@
   setInterval(() => { if (!document.hidden) refresh(); }, 3000);
   setInterval(() => { if (document.hidden) refresh(); }, 10000);     // ook met het scherm uit blijven kijken naar lek/rook/CO
   setInterval(() => leakHist().catch(() => {}), 60000); setTimeout(() => leakHist().catch(() => {}), 6000);
-  lnRefresh(); setInterval(() => lnRefresh(), 30 * 60 * 1000);
+  lnRefresh(); setInterval(() => lnRefresh(), 30 * 60 * 1000); setTimeout(afvalDeel, 15e3); setInterval(afvalDeel, 10 * 60 * 1000);
   wxPull(); setInterval(() => { if (!document.hidden) wxPull(); }, 10 * 60 * 1000);
   if (!cfg.ip || !cfg.key) openSettings();
 })();
