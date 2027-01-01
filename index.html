@@ -511,7 +511,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.7';
+  var APP_VER = '2027-01-01.8';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -847,15 +847,16 @@
 
   /* ================= pagina's ================= */
   const TABS = [['start', '🏠', 'Start'], ['lampen', '💡', 'Lampen'], ['klimaat', '🌡️', 'Verwarming'], ['energie', '⚡', 'Energie'], ['huis', '🏡', 'Huis'], ['agenda', '📅', 'Agenda'], ['kids', '⭐', 'Kids'], ['boodschappen', '🛒', 'Boodschappen'], ['eten', '🍽️', 'Eten'], ['afval', '🗑️', 'Afval']];
-  const tabOn = k => k === 'start' || !(S.ovr.tabs || []).some(x => x.k === k && x.on === false);
+  const tabOn = k => !(S.ovr.tabs || []).some(x => x.k === k && x.on === false);
   function tabList() { const ord = (S.ovr.tabs || []).map(x => x.k); return TABS.slice().sort((a, b) => { const ia = ord.indexOf(a[0]), ib = ord.indexOf(b[0]); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }); }
-  const visibleTabs = () => tabList().filter(t => tabOn(t[0]));
+  const visibleTabs = () => { const l = tabList(), v = l.filter(t => tabOn(t[0])); return v.length ? v : l.filter(t => t[0] === 'start'); };
+  const homeTab = () => tabOn('start') ? 'start' : visibleTabs()[0][0];   // Start verborgen? Dan is het eerste zichtbare tabblad het beginscherm
   function renderNav() {
     $('nav').innerHTML = visibleTabs().map(([k, i, l]) => `<button data-act="goto" data-tab="${k}" class="${cfg.tab === k ? 'active' : ''}"><span class="i">${i}</span>${l}</button>`).join('');
   }
   function render() {
     if (hwDrag) return;
-    if (!visibleTabs().some(t => t[0] === cfg.tab)) cfg.tab = 'start';
+    if (!visibleTabs().some(t => t[0] === cfg.tab)) cfg.tab = homeTab();
     renderNav();
     const p = { start: pStart, lampen: pLampen, kids: pKids, boodschappen: pShop, eten: pEten, afval: pAfval, energie: pEnergie, agenda: pAgenda, klimaat: pKlimaat, huis: pHuis }[cfg.tab] || pStart;
     const banner = isClaude && ['start', 'lampen', 'energie', 'klimaat'].includes(cfg.tab)
@@ -2194,12 +2195,13 @@
   function openTabs() {
     const sh = $('sheetForm');
     const draw = () => { const l = tabList();
-      sh.innerHTML = `<h3>Tabbladen</h3><div class="z">Kies welke tabbladen je ziet en in welke volgorde.</div>
-        ${l.map(([k, i, n], x) => `<div class="trow ${tabOn(k) ? '' : 'offt'}"><span class="nm">${i} ${esc(n)}</span><button class="btn sm" data-k="${k}" data-m="-1">▲</button><button class="btn sm" data-k="${k}" data-m="1">▼</button>${k === 'start' ? '' : `<button class="btn sm ${tabOn(k) ? 'primary' : ''}" data-k="${k}" data-m="t">${tabOn(k) ? 'Zichtbaar' : 'Verborgen'}</button>`}</div>`).join('')}
+      sh.innerHTML = `<h3>Tabbladen</h3><div class="z">Kies welke tabbladen je ziet en in welke volgorde. Verberg je Start, dan opent het dashboard op het eerste zichtbare tabblad.</div>
+        ${l.map(([k, i, n], x) => `<div class="trow ${tabOn(k) ? '' : 'offt'}"><span class="nm">${i} ${esc(n)}</span><button class="btn sm" data-k="${k}" data-m="-1">▲</button><button class="btn sm" data-k="${k}" data-m="1">▼</button><button class="btn sm ${tabOn(k) ? 'primary' : ''}" data-k="${k}" data-m="t">${tabOn(k) ? 'Zichtbaar' : 'Verborgen'}</button></div>`).join('')}
         <div class="actions"><button class="btn primary" id="tb_ok">Klaar</button></div>`;
       $('tb_ok').onclick = () => $('ovForm').classList.remove('show');
       sh.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
         const ks = tabList().map(t => t[0]), off = new Set(ks.filter(k => !tabOn(k))), k = b.dataset.k;
+        if (b.dataset.m === 't' && !off.has(k) && off.size >= ks.length - 1) return toast('Minstens één tabblad moet zichtbaar blijven');
         if (b.dataset.m === 't') off.has(k) ? off.delete(k) : off.add(k);
         else { const i = ks.indexOf(k), j = i + parseInt(b.dataset.m); if (j >= 0 && j < ks.length) [ks[i], ks[j]] = [ks[j], ks[i]]; }
         S.ovr.tabs = ks.map(x => ({ k: x, on: !off.has(x) })); save(); renderNav(); draw(); render(); }); };
@@ -2784,7 +2786,7 @@
     document.querySelectorAll('#main .al.bad').forEach(e => e.classList.add('leakflash'));
   }
   $('lkAck').onclick = () => { Object.keys(leakMem).forEach(id => { if (leakMem[id].end) delete leakMem[id]; else leakMem[id].ack = true; }); LS.set('leakMem', leakMem); leakTick(); };
-  $('lkGo').onclick = () => { $('lkAck').onclick(); if (cfg.tab !== 'start') acts.goto({ tab: 'start' }); };
+  $('lkGo').onclick = () => { $('lkAck').onclick(); if (cfg.tab !== 'start') acts.goto({ tab: tabOn('start') ? 'start' : cfg.tab }); };   // Start verborgen: blijf hier, de melding staat bovenaan
   setInterval(leakTick, 3000);
   document.addEventListener('pointerdown', () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; }, true);
   $('sleepfx').addEventListener('click', e => { e.stopPropagation(); wake(); });
@@ -2832,7 +2834,7 @@
   }
   async function startSaver(huis) {   // huis: gestart met de knop in het 3D-huis, dan kom je daar ook terug
     if (saverOn) return; saverOn = true; const el = $('saver'); el.classList.add('show');
-    if (!huis && (cfg.tab !== 'start' || pg !== 0)) { cfg.tab = 'start'; pg = 0; LS.set('tab', 'start'); LS.set('page', 0); render(); }
+    if (!huis && (cfg.tab !== homeTab() || pg !== 0)) { cfg.tab = homeTab(); pg = 0; LS.set('tab', cfg.tab); LS.set('page', 0); render(); }
     el.classList.add('nopic'); el.classList.remove('huis'); svClock(true); svHuis(huis);
     if (!svPics) { try { svPics = (await Promise.race([idb.all(), new Promise((_, rej) => setTimeout(rej, 4000))])).filter(p => !p.bg).map(p => p.data); } catch { svPics = []; } }
     if (!saverOn) return; el.classList.toggle('nopic', !svPics.length); svI = Math.floor(Math.random() * Math.max(1, svPics.length)); svShow(); svClock(true);
