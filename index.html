@@ -237,7 +237,10 @@
   #balk button{display:flex;align-items:center;gap:7px;height:46px;padding:0 10px;border-radius:13px;background:rgba(var(--w),.06);border:1px solid rgba(var(--w),.12);font-size:12px;line-height:15px;color:var(--muted);white-space:nowrap;text-align:left;touch-action:none;-webkit-touch-callout:none}
   #balk b{display:block;color:var(--text);font-size:13px}#balk .nu,#balk .nu b{color:#ffb020}#balk .nu{border-color:#ffb020}#balk svg{width:20px;height:20px;fill:none;stroke:var(--c,currentColor);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
   #balk .remote{width:46px;padding:0;justify-content:center}#balk .bezig{border-color:var(--ok)}#balk .los{position:relative;z-index:60;box-shadow:0 8px 24px #000a;background:var(--panel2)}
-  .krap1 nav button{min-width:44px;padding:4px 5px}.tabtop header.ontvang{box-shadow:inset 0 0 0 2px var(--on)}.tabtop.balksleep header{z-index:45}
+  .krap1 nav button{min-width:44px;padding:4px 5px}.krap2 nav button{font-size:10px;padding:4px 3px;min-width:40px}.krap2 header{gap:8px;padding:5px 8px}.krap2 #balk{gap:4px}.krap2 #balk button{padding:0 8px;gap:5px}.krap2 #balk .remote{padding:0;width:42px}
+  .krap3 #clock{font-size:24px}.krap4 #balk button:not(.remote) svg{display:none}.krap3 nav button{min-width:36px;padding:4px 2px;letter-spacing:-.01em}.krap3 nav{gap:1px}.krap3 header .btn{padding-left:10px;padding-right:10px;min-width:42px}
+  .krap5 nav button{min-width:40px}.krap5 nav button:not(.active){font-size:0}.krap5 nav button .i{font-size:22px}.krap6 nav button{min-width:38px}.krap6 nav button.active{font-size:0}
+ .tabtop header.ontvang{box-shadow:inset 0 0 0 2px var(--on)}.tabtop.balksleep header{z-index:45}
   /* agenda */
   .agweek{display:grid;grid-template-columns:repeat(7,minmax(135px,1fr));gap:8px;overflow-x:auto;padding-bottom:4px}
   .agday{background:var(--panel);border-radius:14px;padding:8px;min-height:180px;border:2px solid transparent}
@@ -522,7 +525,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.10';
+  var APP_VER = '2027-01-01.11';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -869,7 +872,7 @@
   /* Vanaf 900 px breed staan de tabs in de balk bovenaan, smaller (telefoon, tablet rechtop) onderaan. */
   const breedMq = matchMedia('(min-width:900px)');
   function navPlek() { document.body.classList.toggle('tabtop', breedMq.matches); if (breedMq.matches) document.querySelector('header .spacer').before($('nav')); else $('huis3d').after($('nav')); }
-  navPlek(); breedMq.addEventListener('change', () => { navPlek(); render(); });
+  navPlek(); breedMq.addEventListener('change', () => { navPlek(); render(); balkTeken(); });
   /* ---- kleine dingen in de balk bovenaan ----
      Afvaldagen, Vind remote en maandpiek staan in de balk of als kaartje in het 3D-huis. Slepen verplaatst ze: uit het 3D-huis naar boven (brug.js), of hier lang indrukken en omlaag. */
   let balkIn = LS.get('balk', ['afval', 'remote']), balkMeter = LS.get('balkMeter', null), balkPiek = null, balkToont = [], balkHtml = '', balkSleep = null, balkStil = 0;
@@ -879,16 +882,17 @@
     const uit = []; for (const x of afvalNext()) { const s = BALK_AFVAL.find(q => q[0].test(x.a.t)); if (s && !uit.some(u => u.n === s[1])) uit.push({ n: s[1], c: s[2], d: daysTo(x.d), w: x.d }); }
     return uit.slice(0, 2).map(x => `<button data-b="afval" class="${x.d <= 1 ? 'nu' : ''}">${balkIco('M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', x.c)}<span>${x.n}<b>${x.d <= 0 ? 'vandaag' : x.d === 1 ? 'morgen' : fmtD(x.w).replace(/\./g, '')}</b></span></button>`);
   }
+  const krapTab = () => document.querySelector('#nav .active')?.dataset.tab;   // alleen het gekozen tabblad houdt zijn woord als het krap is
   function balkTeken() {
-    const el = $('balk'), B = document.body, nav = $('nav'); if (balkSleep) return;
+    const el = $('balk'), B = document.body, nav = $('nav'), kop = document.querySelector('header'); if (balkSleep) return;
     const A = breedMq.matches && balkIn.includes('afval') ? balkAfval() : [], R = balkIn.includes('remote') ? [`<button data-b="remote" class="remote ${(hwBusy.remote || 0) > Date.now() ? 'bezig' : ''}" aria-label="Vind remote">${balkIco('M8 2h8v20H8zM12 6h.01M10 11h4M10 14h4M10 17h4', '#5fe0e6')}</button>`] : [];
     const P = balkIn.includes('piek') && typeof balkPiek === 'number' ? [`<button data-b="piek">${balkIco('M3 20h18M6 20v-6M11 20V5M16 20v-9', '#ff8fb1')}<span>Maandpiek<b>${(balkPiek / 1000).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kW</b></span></button>`] : [];
-    const html = breedMq.matches ? [A, P, R] : [[], [], []], sleutel = JSON.stringify([html, innerWidth, nav.childElementCount, nav.textContent.length, $('dot').className]); if (sleutel === balkHtml) return; balkHtml = sleutel;
-    // wat niet past valt weg (en blijft dan een kaartje in het 3D-huis): eerst smallere tabs, dan de tweede afvaldag, de maandpiek, de afvaldagen en de remote
-    for (const [krap, a, pk, rm] of [[0, 2, 1, 1], [1, 2, 1, 1], [1, 1, 1, 1], [1, 1, 0, 1], [1, 0, 0, 1], [0, 0, 0, 0]]) {
-      const d = [...html[0].slice(0, a), ...(pk ? html[1] : []), ...(rm ? html[2] : [])]; el.innerHTML = d.join(''); B.classList.toggle('balkvol', d.length > 0); B.classList.toggle('krap1', !!krap);
+    const html = breedMq.matches ? [A, P, R] : [[], [], []], sleutel = JSON.stringify([html, kop.clientWidth, nav.parentNode === kop, document.fonts?.status, nav.childElementCount, nav.textContent.length, krapTab(), $('dot').className]); if (sleutel === balkHtml) return; balkHtml = sleutel;
+    // past het niet, dan wordt alles stap voor stap kleiner: smallere tabs (krap 1 en 2), kleinere klok (3), geen pictogram bij de afvaldagen (4), tabs zonder woorden (5 en 6), en pas dan één afvaldag. Past ook dat niet, dan schuiven de tabs.
+    for (const [krap, a, pk, rm] of [[0, 2, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1], [3, 2, 1, 1], [4, 2, 1, 1], [5, 2, 1, 1], [6, 2, 1, 1], [6, 1, 1, 1]]) {
+      const d = [...html[0].slice(0, a), ...(pk ? html[1] : []), ...(rm ? html[2] : [])]; el.innerHTML = d.join(''); B.classList.toggle('balkvol', d.length > 0); for (const k of [1, 2, 3, 4, 5, 6]) B.classList.toggle('krap' + k, krap >= k);
       balkToont = [a && html[0].length && 'afval', pk && html[1].length && 'piek', rm && html[2].length && 'remote'].filter(Boolean);
-      if (nav.scrollWidth <= nav.clientWidth + 1 && document.querySelector('header').scrollWidth <= innerWidth + 1) break;
+      if (nav.scrollWidth <= nav.clientWidth + 1 && kop.scrollWidth <= kop.clientWidth + 1) break;
     }
   }
   function balkZet(id, aan, meter) {
@@ -896,7 +900,7 @@
     balkIn = balkIn.filter(x => x !== id); if (aan) balkIn.push(id); LS.set('balk', balkIn);
     if (meter) { balkMeter = meter; LS.set('balkMeter', meter); refresh(); }
     balkTeken(); const ok = !aan || id === 'piek' || balkToont.includes(id);
-    toast(!ok ? 'Daarvoor is de balk te vol' : aan ? 'Staat nu in de balk. Lang indrukken en omlaag slepen zet het terug.' : 'Staat weer op de tab Huis', 4000); return ok;
+    toast(!ok ? (id === 'afval' ? 'Er staan nog geen ophaaldagen op dit toestel' : 'Dat lukt nu even niet') : aan ? 'Staat nu in de balk. Lang indrukken en omlaag slepen zet het terug.' : 'Staat weer op de tab Huis', 4000); return ok;
   }
   {
     const el = $('balk'); let t = 0;
