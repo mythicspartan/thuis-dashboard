@@ -511,7 +511,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.3';
+  var APP_VER = '2027-01-01.4';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -875,6 +875,7 @@
   let h3sv = false, h3laadt = null, h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
   window.huis3d = { api, zichtbaar: () => (h3sv || cfg.tab === 'huis' && !saverOn) && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; },
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
+    afval: () => afvalTypes().flatMap(x => x.dates.map(d => ({ date: dkey(d), t: x.a.t }))),   // zelfde ophaaldagen als de tab Afval
     boodschappen: () => { shopPull(); return S.shop.filter(i => !i.done).map(i => i.t); } };
   function h3paint() {
     const el = $('huis3d'), aan = (cfg.tab === 'huis' || h3sv) && !!h3; el.hidden = !aan; el.classList.toggle('vol', h3sv); clearTimeout(h3uit);
