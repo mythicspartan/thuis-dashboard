@@ -511,7 +511,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.5';
+  var APP_VER = '2027-01-01.6';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -875,6 +875,8 @@
   let h3sv = false, h3laadt = null, h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
   window.huis3d = { api, zichtbaar: () => (h3sv || cfg.tab === 'huis' && !saverOn) && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; },
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
+    saver: () => startSaver(true),   // knop Screensaver in het 3D-huis
+    vers: () => Promise.race([Promise.all([agPull(), shopPull()]), new Promise(k => setTimeout(k, 6000))]),   // eerst ophalen, zodat het eerste beeld al klopt
     afval: () => afvalTypes().flatMap(x => x.dates.map(d => ({ date: dkey(d), t: x.a.t }))),   // zelfde ophaaldagen als de tab Afval
     boodschappen: () => { shopPull(); return S.shop.filter(i => !i.done).map(i => i.t); } };
   function h3paint() {
@@ -2810,21 +2812,21 @@
   }
   const svWat = () => h3 && saverCfg().wat !== 'foto' ? 'huis' : 'foto';   // staat het 3D-huis op dit toestel, dan is dat de keuze tot iemand foto's kiest
   /* Het 3D-huis onder de klok. Tot het geladen is (en als dat niet lukt) blijven de foto's staan. */
-  async function svHuis() {
-    await h3laad(); if (!saverOn || svWat() !== 'huis') return;
+  async function svHuis(altijd) {
+    await h3laad(); if (!saverOn || !h3 || !altijd && svWat() !== 'huis') return;
     h3sv = true; $('saver').classList.remove('huis'); h3paint(); const f = $('huis3d').firstChild, t0 = Date.now();
     const weg = () => !saverOn || !h3sv || $('huis3d').firstChild !== f;
     while (!weg() && Date.now() - t0 < 60e3) {
       const R = f.contentWindow && f.contentWindow.huisRust;
-      if (R && f.contentWindow.document.querySelector('.echtvlak canvas')) { if (R.start({ klok: false, gast: true, elke: 45, stop: () => { if (!weg()) stopSaver(); } })) { await new Promise(k => setTimeout(k, 1500)); for (let i = 0; i < 60 && !weg() && f.contentDocument.body.classList.contains('rustwissel'); i++) await new Promise(k => setTimeout(k, 500)); if (!weg()) { $('saver').classList.add('huis'); svClock(true); } return; } break; }
+      if (R && f.contentWindow.document.querySelector('.echtvlak canvas')) { if (R.aan) R.stop(); if (R.start({ klok: false, gast: true, elke: 45, stop: () => { if (!weg()) stopSaver(); } })) { await new Promise(k => setTimeout(k, 1500)); for (let i = 0; i < 60 && !weg() && f.contentDocument.body.classList.contains('rustwissel'); i++) await new Promise(k => setTimeout(k, 500)); if (!weg()) { $('saver').classList.add('huis'); svClock(true); } return; } break; }
       await new Promise(k => setTimeout(k, 500));
     }
     if (!weg()) { h3sv = false; h3paint(); }
   }
-  async function startSaver() {
+  async function startSaver(huis) {   // huis: gestart met de knop in het 3D-huis, dan kom je daar ook terug
     if (saverOn) return; saverOn = true; const el = $('saver'); el.classList.add('show');
-    if (cfg.tab !== 'start' || pg !== 0) { cfg.tab = 'start'; pg = 0; LS.set('tab', 'start'); LS.set('page', 0); render(); }
-    el.classList.add('nopic'); el.classList.remove('huis'); svClock(true); svHuis();
+    if (!huis && (cfg.tab !== 'start' || pg !== 0)) { cfg.tab = 'start'; pg = 0; LS.set('tab', 'start'); LS.set('page', 0); render(); }
+    el.classList.add('nopic'); el.classList.remove('huis'); svClock(true); svHuis(huis);
     if (!svPics) { try { svPics = (await Promise.race([idb.all(), new Promise((_, rej) => setTimeout(rej, 4000))])).filter(p => !p.bg).map(p => p.data); } catch { svPics = []; } }
     if (!saverOn) return; el.classList.toggle('nopic', !svPics.length); svI = Math.floor(Math.random() * Math.max(1, svPics.length)); svShow(); svClock(true);
     clearInterval(svT); let n = 0;
