@@ -233,12 +233,12 @@
   .tabtop nav{position:static;transform:none;flex:0 1 auto;min-width:0;max-width:none;margin:0 auto;padding:3px;gap:2px;border-radius:18px;box-shadow:none;scrollbar-width:none}.tabtop nav::-webkit-scrollbar{display:none}.tabtop nav button{flex:none;min-width:52px;padding:4px 9px;border-radius:15px}.tabtop nav button .i{font-size:22px}.tabtop header .spacer{display:none}
   @media(max-width:1199px){.tabtop #date,.tabtop #stxt{display:none}}
   /* kleine dingen in de balk bovenaan: afvaldagen, Vind remote en maandpiek */
-  #balk{display:none}.tabtop #balk{display:flex;gap:6px;flex:none}.balkvol #date,.balkvol .dot:not(.bad)+#stxt{display:none}
+  #balk{display:none}.tabtop #balk{display:contents}#balk button{flex:none}.tabtop header{gap:8px}.tabtop header>*{flex-shrink:0}.tabtop nav{flex-shrink:1}.tabtop header :is(button,#clock){touch-action:none;-webkit-touch-callout:none}.tabtop nav.schuift button{touch-action:pan-x}.balkvol #date,.balkvol .dot:not(.bad)+#stxt{display:none}
   #balk button{display:flex;align-items:center;gap:7px;height:46px;padding:0 10px;border-radius:13px;background:rgba(var(--w),.06);border:1px solid rgba(var(--w),.12);font-size:12px;line-height:15px;color:var(--muted);white-space:nowrap;text-align:left;touch-action:none;-webkit-touch-callout:none}
   #balk b{display:block;color:var(--text);font-size:13px}#balk .nu,#balk .nu b{color:#ffb020}#balk .nu{border-color:#ffb020}#balk svg{width:20px;height:20px;fill:none;stroke:var(--c,currentColor);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-  #balk .remote{width:46px;padding:0;justify-content:center}#balk .bezig{border-color:var(--ok)}#balk .los{position:relative;z-index:60;box-shadow:0 8px 24px #000a;background:var(--panel2)}
-  .krap1 nav button{min-width:44px;padding:4px 5px}.krap2 nav button{font-size:10px;padding:4px 3px;min-width:40px}.krap2 header{gap:8px;padding:5px 8px}.krap2 #balk{gap:4px}.krap2 #balk button{padding:0 8px;gap:5px}.krap2 #balk .remote{padding:0;width:42px}
-  .krap3 #clock{font-size:24px}.krap4 #balk button:not(.remote) svg{display:none}.krap3 nav button{min-width:36px;padding:4px 2px;letter-spacing:-.01em}.krap3 nav{gap:1px}.krap3 header .btn{padding-left:10px;padding-right:10px;min-width:42px}
+  #balk :is(.remote,.draai){width:46px;padding:0;justify-content:center}#balk .bezig{border-color:var(--ok)}header .los{position:relative;z-index:60;box-shadow:0 8px 24px #000a;background:var(--panel2);border-radius:13px}#balkstreep{position:fixed;z-index:61;width:4px;border-radius:2px;background:var(--on);pointer-events:none}#balk .dof{opacity:.45}
+  .krap1 nav button{min-width:44px;padding:4px 5px}.krap2 nav button{font-size:10px;padding:4px 3px;min-width:40px}.krap2 header{gap:5px;padding:5px 8px}.krap2 #balk button{padding:0 8px;gap:5px}.krap2 #balk :is(.remote,.draai){padding:0;width:42px}
+  .krap3 #clock{font-size:24px}.krap4 #balk button:not(.remote,.draai) svg{display:none}.krap3 nav button{min-width:36px;padding:4px 2px;letter-spacing:-.01em}.krap3 nav{gap:1px}.krap3 header .btn{padding-left:10px;padding-right:10px;min-width:42px}
   .krap5 nav button{min-width:40px}.krap5 nav button:not(.active){font-size:0}.krap5 nav button .i{font-size:22px}.krap6 nav button{min-width:38px}.krap6 nav button.active{font-size:0}
  .tabtop header.ontvang{box-shadow:inset 0 0 0 2px var(--on)}.tabtop.balksleep header{z-index:45}
   /* agenda */
@@ -525,7 +525,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-01.11';
+  var APP_VER = '2027-01-01.12';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -867,6 +867,7 @@
   const visibleTabs = () => { const l = tabList(), v = l.filter(t => tabOn(t[0])); return v.length ? v : l.filter(t => t[0] === 'start'); };
   const homeTab = () => tabOn('start') ? 'start' : visibleTabs()[0][0];   // Start verborgen? Dan is het eerste zichtbare tabblad het beginscherm
   function renderNav() {
+    if (balkSleep) return;   // niet vernieuwen terwijl je een tabblad versleept
     $('nav').innerHTML = visibleTabs().map(([k, i, l]) => `<button data-act="goto" data-tab="${k}" class="${cfg.tab === k ? 'active' : ''}"><span class="i">${i}</span>${l}</button>`).join('');
   }
   /* Vanaf 900 px breed staan de tabs in de balk bovenaan, smaller (telefoon, tablet rechtop) onderaan. */
@@ -874,8 +875,25 @@
   function navPlek() { document.body.classList.toggle('tabtop', breedMq.matches); if (breedMq.matches) document.querySelector('header .spacer').before($('nav')); else $('huis3d').after($('nav')); }
   navPlek(); breedMq.addEventListener('change', () => { navPlek(); render(); balkTeken(); });
   /* ---- kleine dingen in de balk bovenaan ----
-     Afvaldagen, Vind remote en maandpiek staan in de balk of als kaartje in het 3D-huis. Slepen verplaatst ze: uit het 3D-huis naar boven (brug.js), of hier lang indrukken en omlaag. */
-  let balkIn = LS.get('balk', ['afval', 'remote']), balkMeter = LS.get('balkMeter', null), balkPiek = null, balkToont = [], balkHtml = '', balkSleep = null, balkStil = 0;
+     Afvaldagen, Vind remote, maandpiek en de draaiknop staan in de balk of in het 3D-huis. Slepen verplaatst ze: uit het 3D-huis naar boven (brug.js), of hier lang indrukken en omlaag.
+     Binnen de balk is alles te verslepen: lang indrukken en opzij. Een tabblad schuift tussen de andere tabs (zelfde volgorde als bij Instellingen). */
+  let balkIn = LS.get('balk', ['afval', 'remote']), balkMeter = LS.get('balkMeter', null), balkPiek = null, balkToont = [], balkHtml = '', balkSleep = null, balkStil = 0, balkDraai = null, balkKan = true;
+  if (!LS.get('balkDraai', 0)) { LS.set('balkDraai', 1); if (!balkIn.includes('draai')) LS.set('balk', balkIn = [...balkIn, 'draai']); }   // de draaiknop staat er eenmalig vanzelf in
+  const BALK_ORDE = ['klok', 'tabs', 'afval', 'piek', 'draai', 'remote', 'dot', 'edit', 'set'], BALK_VAST = { klok: '#clock', tabs: '#nav', dot: 'header .status', edit: '#btnEdit', set: '#btnSettings' };
+  function balkOrde() { const l = LS.get('balkOrde', []).filter(x => BALK_ORDE.includes(x)); BALK_ORDE.forEach((x, i) => { if (!l.includes(x)) l.splice(i ? l.indexOf(BALK_ORDE[i - 1]) + 1 : 0, 0, x); }); return l; }
+  const balkEls = id => id.startsWith('tab:') ? [...document.querySelectorAll(`#nav [data-tab="${id.slice(4)}"]`)] : [...document.querySelectorAll(BALK_VAST[id] || `#balk [data-b="${id}"]`)];
+  function balkRij() { const l = balkOrde(); l.forEach((id, i) => balkEls(id).forEach(e => e.style.order = breedMq.matches ? i + 1 : '')); $('date').style.order = breedMq.matches ? l.indexOf('klok') + 1 : ''; }
+  const balkVak = id => { const q = balkEls(id).map(e => e.getBoundingClientRect()).filter(q => q.width); return q.length ? { l: Math.min(...q.map(a => a.left)), r: Math.max(...q.map(a => a.right)) } : null; };
+  function balkDoel(id, x) {   // voor welk onderdeel komt het terecht? null = achteraan
+    const tab = id.startsWith('tab:'), rij = (tab ? visibleTabs().map(t => 'tab:' + t[0]) : balkOrde()).filter(k => k !== id).map(k => [k, balkVak(k)]).filter(k => k[1]), v = rij.find(([, q]) => x < (q.l + q.r) / 2), l = rij.at(-1);
+    return { voor: v?.[0] ?? null, x: v ? v[1].l - 5 : l ? l[1].r + 1 : x };
+  }
+  function balkLeg(id, voor) {
+    if (id.startsWith('tab:')) { const ks = tabList().map(t => t[0]), on = new Map(ks.map(k => [k, tabOn(k)])), zicht = visibleTabs().map(t => t[0]), k = id.slice(4), l = ks.filter(x => x !== k), na = zicht.filter(x => x !== k).at(-1);
+      l.splice(voor ? l.indexOf(voor.slice(4)) : l.indexOf(na) + 1, 0, k); S.ovr.tabs = l.map(x => ({ k: x, on: on.get(x) })); save(); renderNav(); }
+    else { const l = balkOrde().filter(x => x !== id); l.splice(voor ? l.indexOf(voor) : l.length, 0, id); LS.set('balkOrde', l); }
+    balkHtml = ''; balkTeken();
+  }
   const balkIco = (d, c) => `<svg viewBox="0 0 24 24" aria-hidden="true"${c ? ` style="--c:${c}"` : ''}><path d="${d}"/></svg>`;
   const BALK_AFVAL = [[/rest|huisvuil/i, 'Huisvuil', '#9aa4ad'], [/papier|karton/i, 'Papier', '#ffd23f'], [/glas/i, 'Glas', '#5fe0e6'], [/pmd|plastic/i, 'PMD', '#4db3ff'], [/gft|keuken|groente/i, 'GFT', '#5fd37a']];
   function balkAfval() {
@@ -887,31 +905,41 @@
     const el = $('balk'), B = document.body, nav = $('nav'), kop = document.querySelector('header'); if (balkSleep) return;
     const A = breedMq.matches && balkIn.includes('afval') ? balkAfval() : [], R = balkIn.includes('remote') ? [`<button data-b="remote" class="remote ${(hwBusy.remote || 0) > Date.now() ? 'bezig' : ''}" aria-label="Vind remote">${balkIco('M8 2h8v20H8zM12 6h.01M10 11h4M10 14h4M10 17h4', '#5fe0e6')}</button>`] : [];
     const P = balkIn.includes('piek') && typeof balkPiek === 'number' ? [`<button data-b="piek">${balkIco('M3 20h18M6 20v-6M11 20V5M16 20v-9', '#ff8fb1')}<span>Maandpiek<b>${(balkPiek / 1000).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kW</b></span></button>`] : [];
+    if (balkIn.includes('draai') && h3) R.unshift(`<button data-b="draai" class="draai ${cfg.tab === 'huis' && !balkKan ? 'dof' : ''}" aria-label="Huis draaien">${balkIco('M20 12a8 8 0 1 1-2.3-5.7M20 3v5h-5', '#5fe0e6')}</button>`);
     const html = breedMq.matches ? [A, P, R] : [[], [], []], sleutel = JSON.stringify([html, kop.clientWidth, nav.parentNode === kop, document.fonts?.status, nav.childElementCount, nav.textContent.length, krapTab(), $('dot').className]); if (sleutel === balkHtml) return; balkHtml = sleutel;
     // past het niet, dan wordt alles stap voor stap kleiner: smallere tabs (krap 1 en 2), kleinere klok (3), geen pictogram bij de afvaldagen (4), tabs zonder woorden (5 en 6), en pas dan één afvaldag. Past ook dat niet, dan schuiven de tabs.
     for (const [krap, a, pk, rm] of [[0, 2, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1], [3, 2, 1, 1], [4, 2, 1, 1], [5, 2, 1, 1], [6, 2, 1, 1], [6, 1, 1, 1]]) {
       const d = [...html[0].slice(0, a), ...(pk ? html[1] : []), ...(rm ? html[2] : [])]; el.innerHTML = d.join(''); B.classList.toggle('balkvol', d.length > 0); for (const k of [1, 2, 3, 4, 5, 6]) B.classList.toggle('krap' + k, krap >= k);
-      balkToont = [a && html[0].length && 'afval', pk && html[1].length && 'piek', rm && html[2].length && 'remote'].filter(Boolean);
+      balkToont = [a && html[0].length && 'afval', pk && html[1].length && 'piek', rm && ['draai', 'remote'].filter(x => html[2].join('').includes(`data-b="${x}"`))].flat().filter(Boolean); balkRij();
       if (nav.scrollWidth <= nav.clientWidth + 1 && kop.scrollWidth <= kop.clientWidth + 1) break;
     }
+    nav.classList.toggle('schuift', nav.scrollWidth > nav.clientWidth + 1);
   }
-  function balkZet(id, aan, meter) {
-    if (!['afval', 'remote', 'piek'].includes(id)) return false;
+  function balkZet(id, aan, meter, x) {
+    if (!['afval', 'remote', 'piek', 'draai'].includes(id)) return false;
+    if (aan && typeof x === 'number') balkLeg(id, balkDoel(id, x).voor);
     balkIn = balkIn.filter(x => x !== id); if (aan) balkIn.push(id); LS.set('balk', balkIn);
     if (meter) { balkMeter = meter; LS.set('balkMeter', meter); refresh(); }
     balkTeken(); const ok = !aan || id === 'piek' || balkToont.includes(id);
     toast(!ok ? (id === 'afval' ? 'Er staan nog geen ophaaldagen op dit toestel' : 'Dat lukt nu even niet') : aan ? 'Staat nu in de balk. Lang indrukken en omlaag slepen zet het terug.' : 'Staat weer op de tab Huis', 4000); return ok;
   }
   {
-    const el = $('balk'); let t = 0;
-    el.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || !e.isPrimary) return; const s = { b, id: b.dataset.b, nr: e.pointerId, x: e.clientX, y: e.clientY }; clearTimeout(t);
-      el.onpointermove = m => { if (m.pointerId !== s.nr) return; const dx = m.clientX - s.x, dy = m.clientY - s.y; if (!balkSleep) { if (Math.hypot(dx, dy) > 10) clearTimeout(t); return; } s.b.style.transform = `translate(${dx}px,${dy}px)`; };
-      t = setTimeout(() => { balkSleep = s; try { el.setPointerCapture(s.nr); } catch {} s.b.classList.add('los'); document.body.classList.add('balksleep'); navigator.vibrate?.(25); }, 450); });
-    for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { clearTimeout(t); el.onpointermove = null; const s = balkSleep; if (!s || e.pointerId !== s.nr) return; balkSleep = null; balkStil = Date.now() + 400; document.body.classList.remove('balksleep'); s.b.classList.remove('los'); s.b.style.transform = '';
-      if (n === 'pointerup' && e.clientY > document.querySelector('header').getBoundingClientRect().bottom + 20) balkZet(s.id, false); });
-    el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || Date.now() < balkStil) return; const id = b.dataset.b;
-      if (id === 'remote') { if ((hwBusy.remote || 0) < Date.now()) { hwBusy.remote = Date.now() + 3000; balkTeken(); acts.hwFlow({ k: 'remote' }); } } else acts.goto({ tab: id === 'afval' ? 'afval' : 'energie' }); });
+    const el = document.querySelector('header'), streep = document.createElement('i'); let t = 0; streep.id = 'balkstreep'; streep.hidden = true; el.append(streep);
+    const wie = e => { if (!breedMq.matches) return null; const b = e.target.closest?.('button,#clock'); if (!b || !el.contains(b)) return null; return b.dataset.b || (b.dataset.tab ? 'tab:' + b.dataset.tab : Object.keys(BALK_VAST).find(k => b.matches(BALK_VAST[k]))) || null; };
+    const omlaag = e => e.clientY > el.getBoundingClientRect().bottom + 20, opzij = (s, e) => Math.abs(e.clientX - s.x) > 14;
+    el.addEventListener('pointerdown', e => { clearTimeout(t); const id = e.isPrimary && !balkSleep && wie(e); if (!id) return; const s = { id, nr: e.pointerId, x: e.clientX, y: e.clientY };
+      el.onpointermove = m => { if (m.pointerId !== s.nr) return; const dx = m.clientX - s.x, dy = m.clientY - s.y; if (balkSleep !== s) { if (Math.hypot(dx, dy) > 10) clearTimeout(t); return; }
+        s.els.forEach(b => b.style.transform = `translate(${dx}px,${dy}px)`); streep.hidden = omlaag(m) || !opzij(s, m); if (!streep.hidden) { const r = el.getBoundingClientRect(); streep.style.cssText = `left:${s.vak(m.clientX).x}px;top:${r.top + 8}px;height:${r.height - 16}px`; } };
+      t = setTimeout(() => { try { el.setPointerCapture(s.nr); } catch { return; } s.els = balkEls(id); s.vak = x => balkDoel(id, x); balkSleep = s; s.els.forEach(b => b.classList.add('los')); document.body.classList.add('balksleep'); navigator.vibrate?.(25); }, 450); });
+    for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, e => { clearTimeout(t); const s = balkSleep; if (!s) { el.onpointermove = null; return; } if (e.pointerId !== s.nr) return;
+      el.onpointermove = null; balkStil = Date.now() + 400; streep.hidden = true; document.body.classList.remove('balksleep'); s.els.forEach(b => { b.classList.remove('los'); b.style.transform = ''; });
+      const voor = s.vak(e.clientX).voor; balkSleep = null; if (n === 'pointerup') { if (omlaag(e)) { if (!(s.id in BALK_VAST) && !s.id.startsWith('tab:')) balkZet(s.id, false); } else if (opzij(s, e)) balkLeg(s.id, voor); } renderNav(); });
+    el.addEventListener('contextmenu', e => { if (breedMq.matches) e.preventDefault(); });
+    el.addEventListener('click', e => { if (Date.now() < balkStil) { e.stopPropagation(); e.preventDefault(); } }, true);   // na het slepen niet ook nog op de knop drukken
+    $('balk').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.b;
+      if (id === 'remote') { if ((hwBusy.remote || 0) < Date.now()) { hwBusy.remote = Date.now() + 3000; balkTeken(); acts.hwFlow({ k: 'remote' }); } }
+      else if (id === 'draai') { if (cfg.tab !== 'huis') acts.goto({ tab: 'huis' }); else if (!balkKan) toast('Dit is van één kant getekend en kan niet draaien', 3000); else balkDraai?.(); }
+      else acts.goto({ tab: id === 'afval' ? 'afval' : 'energie' }); });
     setInterval(balkTeken, 1000); addEventListener('resize', balkTeken);
   }
   function render() {
@@ -938,7 +966,7 @@
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
     saver: () => startSaver(true),   // knop Screensaver in het 3D-huis
     vers: () => Promise.race([Promise.all([agPull(), shopPull()]), new Promise(k => setTimeout(k, 6000))]),   // eerst ophalen, zodat het eerste beeld al klopt
-    balk: { lijst: () => balkToont, kan: () => breedMq.matches, zet: (id, aan, meter) => balkZet(id, aan, meter), boven: b => document.querySelector('header').classList.toggle('ontvang', !!b), zeg: t => toast(t, 4000) },   // zie balkTeken
+    balk: { lijst: () => balkToont, kan: () => breedMq.matches, zet: (id, aan, meter, x) => balkZet(id, aan, meter, x), draai: (fn, kan) => { balkDraai = fn; if (kan !== balkKan) { balkKan = kan; balkTeken(); } }, boven: b => document.querySelector('header').classList.toggle('ontvang', !!b), zeg: t => toast(t, 4000) },   // zie balkTeken
     afval: () => afvalTypes().flatMap(x => x.dates.map(d => ({ date: dkey(d), t: x.a.t }))),   // zelfde ophaaldagen als de tab Afval
     boodschapBij: async ts => {   // toevoegen vanuit het 3D-huis; `later` = staat op de lijst, maar Homey heeft het nog niet (gaat vanzelf opnieuw)
       const uit = ts.map(t => String(t || '').trim()).filter(Boolean).map(t => ({ text: t, nieuw: addShop(t) }));
