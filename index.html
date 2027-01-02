@@ -527,7 +527,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-02.2';
+  var APP_VER = '2027-01-02.3';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -928,7 +928,7 @@
     const A = breedMq.matches && balkIn.includes('afval') ? balkAfval() : [], R = balkIn.includes('remote') ? [`<button data-b="remote" class="remote ${(hwBusy.remote || 0) > Date.now() ? 'bezig' : ''}" aria-label="Vind remote">${balkIco('M8 2h8v20H8zM12 6h.01M10 11h4M10 14h4M10 17h4', '#5fe0e6')}</button>`] : [];
     const P = balkIn.includes('piek') && typeof balkPiek === 'number' ? [`<button data-b="piek">${balkIco('M3 20h18M6 20v-6M11 20V5M16 20v-9', '#ff8fb1')}<span>Maandpiek<b>${(balkPiek / 1000).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kW</b></span></button>`] : [];
     if (balkIn.includes('draai') && h3) R.unshift(`<button data-b="draai" class="draai ${cfg.tab === 'huis' && !balkKan ? 'dof' : ''}" aria-label="Huis draaien">${balkIco('M20 12a8 8 0 1 1-2.3-5.7M20 3v5h-5', '#5fe0e6')}</button>`);
-    if (wxGoed()) P.unshift(`<button data-b="weer" aria-label="Weer: ${esc(wxKort(wx.cur))}, ${Math.round(wx.cur.temperature_2m)} graden"><i class="wxi">${wxPic(wx.cur)}</i><span>${esc(wxKort(wx.cur))}<b>${Math.round(wx.cur.temperature_2m)}°</b></span></button>`);
+    if (wxGoed()) P.unshift(`<button data-b="weer" aria-label="Weer: ${esc(wxKort(wxNu()))}, ${Math.round(wx.cur.temperature_2m)} graden"><i class="wxi">${wxPic(wxNu())}</i><span>${esc(wxKort(wxNu()))}<b>${Math.round(wx.cur.temperature_2m)}°</b></span></button>`);
     const html = breedMq.matches ? [A, P, R] : [[], [], []], sleutel = JSON.stringify([html, kop.clientWidth, nav.parentNode === kop, document.fonts?.status, nav.childElementCount, nav.textContent.length, krapTab(), $('dot').className, $('stxt').textContent, $('date').textContent]); if (sleutel === balkHtml) return; balkHtml = sleutel;
     // past het niet, dan wordt alles stap voor stap kleiner: smallere tabs (krap 1 en 2), kleinere klok (3), geen pictogram bij de afvaldagen (4), tabs zonder woorden (5 en 6), en pas dan één afvaldag. Past ook dat niet, dan schuiven de tabs.
     if (!breedMq.matches) { el.innerHTML = ''; balkToont = []; balkNu = []; for (const q of Object.values(BALK_VAST)) document.querySelector(q).style.left = ''; nav.style.maxWidth = ''; B.classList.remove('balkvol', 'krap1', 'krap2', 'krap3', 'krap4', 'krap5', 'krap6'); return; }
@@ -990,7 +990,7 @@
   let h3sv = false, h3laadt = null, h3 = null, h3uit = 0;   // null = nog niet gekeken, '' = geen bestand, anders de blob-url
   window.huis3d = { api, zichtbaar: () => (h3sv || cfg.tab === 'huis' && !saverOn) && !sleeping && !document.hidden, aangeraakt: () => { lastTouch = lastTap = Date.now(); if (!sleeping) $('dimfx').style.opacity = 0; },
     agenda: n => { agPull(); const f = new Date(); f.setHours(12, 0, 0, 0); const sh = agHide; agHide = new Set(); try { return occurrences(f, addD(f, n - 1)).map(o => ({ day: o.day, time: o.time || '', end: o.end || '', t: o.e.t, who: o.e.who })); } finally { agHide = sh; } },
-    apparaten: () => h3alle, weer: () => wxHuis(),
+    apparaten: () => h3alle, weer: () => wxHuis(), lucht: l => wxLucht(l),
     saver: () => startSaver(true),   // knop Screensaver in het 3D-huis
     vers: () => Promise.race([Promise.all([agPull(), shopPull()]), new Promise(k => setTimeout(k, 6000))]),   // eerst ophalen, zodat het eerste beeld al klopt
     balk: { lijst: () => balkToont, kan: () => breedMq.matches, zet: (id, aan, meter, x) => balkZet(id, aan, meter, x), draai: (fn, kan) => { balkDraai = fn; if (kan !== balkKan) { balkKan = kan; balkTeken(); } }, boven: b => document.querySelector('header').classList.toggle('ontvang', !!b), zeg: t => toast(t, 4000) },   // zie balkTeken
@@ -1099,7 +1099,7 @@
     c >= 51 && c <= 57 ? ['🌦️', 'Motregen'] : c >= 61 && c <= 67 ? ['🌧️', 'Regen'] : c >= 71 && c <= 77 ? ['🌨️', 'Sneeuw'] : c >= 80 && c <= 82 ? ['🌦️', 'Buien'] : c === 85 || c === 86 ? ['🌨️', 'Sneeuwbuien'] : c >= 95 ? ['⛈️', 'Onweer'] : ['🌡️', '–'];
   async function wxPull(force) {
     const L = home().wx, key = L.lat + ',' + L.lon;
-    if (!force && wx && wx.key === key && wx.hourly && wx.daily?.sunset && Date.now() - wx.ts < 20 * 60e3) return;
+    if (!force && wx && wx.key === key && wx.hourly && wx.daily?.sunset && Date.now() - wx.ts < 14 * 60e3) return;
     if (wxBusy) return; wxBusy = true;
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
     try {
@@ -1109,6 +1109,9 @@
     } catch (e) {} finally { clearTimeout(t); wxBusy = false; }
   }
   const wxGoed = () => !!wx?.cur && Date.now() - wx.ts < 3 * 3600e3;   // ouder dan 3 uur is geen actueel weer meer
+  /* schijnt de zon volgens de eigen zonnepanelen (gemeld door het 3D-huis), dan gaat dat voor op de voorspelling */
+  let wxZon = 0; const wxNu = () => wx.cur.weather_code >= 3 && wx.cur.is_day !== 0 && Date.now() - wxZon < 30 * 60e3 ? { ...wx.cur, weather_code: 1 } : wx.cur;
+  function wxLucht(l) { const z = l && /^(helder|licht)$/.test(l.soort); wxZon = z ? Date.now() : 0; balkTeken(); }
   /* voor de achtergrond van het 3D-huis */
   function wxHuis() { if (!wxGoed()) return null; const c = wx.cur, t = x => x ? new Date(x).getTime() : null;
     return { code: c.weather_code, dag: c.is_day !== 0, temp: c.temperature_2m, wolken: c.cloud_cover ?? null, neerslag: c.precipitation ?? null, wind: c.wind_speed_10m, op: wx.ts, nu: Date.now(), zonsopkomst: t(wx.daily?.sunrise?.[0]), zonsondergang: t(wx.daily?.sunset?.[0]) }; }
@@ -1129,7 +1132,7 @@
   function wxWidget(sz) {
     const L = home().wx;
     if (!wx || !wx.cur) return `<h3>🌤️ Weer · ${esc(L.name)}</h3><div class="muted">Weer wordt geladen… (internet nodig)</div>`;
-    const c = wx.cur, [ic, ds] = WMO(c.weather_code), d = wx.daily || {}, night = c.is_day === 0 && c.weather_code <= 1 ? '🌙' : ic;
+    const c = wxNu(), [ic, ds] = WMO(c.weather_code), d = wx.daily || {}, night = c.is_day === 0 && c.weather_code <= 1 ? '🌙' : ic;
     const stale = Date.now() - wx.ts > 3 * 3600e3 ? ' · oud' : '';
     const hi = d.temperature_2m_max ? Math.round(d.temperature_2m_max[0]) + '° / ' + Math.round(d.temperature_2m_min[0]) + '°' : '', rain = d.precipitation_probability_max ? d.precipitation_probability_max[0] + '% regen' : '';
     const head = `<h3>📍 ${esc(L.name)}${stale}</h3>`;
@@ -3025,7 +3028,7 @@
     if (today() !== lastDay) { lastDay = today(); if (!document.querySelector('.overlay.show')) render(); }
   }
   async function keepAwake() { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch {} }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); refresh(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); refresh(); wxPull(); } });
 
   /* ================= start ================= */
   const c = LS.get('cache', null);
@@ -3039,7 +3042,7 @@
   setInterval(() => { if (document.hidden) refresh(); }, 10000);     // ook met het scherm uit blijven kijken naar lek/rook/CO
   setInterval(() => leakHist().catch(() => {}), 60000); setTimeout(() => leakHist().catch(() => {}), 6000);
   lnRefresh(); setInterval(() => lnRefresh(), 30 * 60 * 1000); setTimeout(afvalDeel, 15e3); setInterval(afvalDeel, 10 * 60 * 1000);
-  wxPull(); setInterval(() => { if (!document.hidden) wxPull(); }, 10 * 60 * 1000);
+  wxPull(); setInterval(() => { if (!document.hidden) { wxPull(); balkTeken(); } }, 5 * 60 * 1000);
   if (!cfg.ip || !cfg.key) openSettings();
 })();
 </script>
