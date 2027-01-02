@@ -527,7 +527,7 @@
   const base = () => { const u = homeyUrls(cfg.ip), b = LS.get('homeyBase', ''), n = u.includes(b) ? b : u[0]; return baseSwap && u.length > 1 ? u.find(x => x !== n) : n; };
   const isClaude = /claude\.ai$|claudeusercontent\.com$|claude\.site$/.test(location.hostname);
   /* versie + automatisch bijwerken: kijkt elke 3 minuten of er op de website een nieuwere versie staat en herlaadt dan zelf */
-  var APP_VER = '2027-01-02.3';
+  var APP_VER = '2027-01-02.4';
   function checkUpd() {
     if (location.protocol !== 'https:' || isClaude) return;
     fetch(location.pathname + '?chk=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -804,6 +804,11 @@
     if (ab !== lastAB && !hwDrag && !document.querySelector('.overlay.show') && !(ae && $('main').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { lastAB = ab; render(); }
   }
 
+  /* alleen verlichting schakelt met één tik; een stopcontact of toestel (bv. de 3D-printer) vraagt eerst om bevestiging */
+  function schakel(d) {
+    const aan = !!val(d, 'onoff'); if (isLight(d)) return setCap(d.id, 'onoff', !aan);
+    const t = Date.now(); form({ title: dName(d) + (aan ? ' uitzetten?' : ' aanzetten?'), sub: dRoom(d), ok: aan ? 'Ja, uitzetten' : 'Ja, aanzetten', onSave: () => { if (Date.now() - t < 700) return false; setCap(d.id, 'onoff', !aan); } });
+  }
   async function setCap(id, cap, value) {
     const d = devices[id]; if (!d) return;
     lastInteraction = Date.now();
@@ -1505,9 +1510,9 @@
     if (!show.length) return chips + '<div class="empty">Geen lampen gevonden.</div>';
     return chips + show.map(n => {
       const list = (groups[n] || []).sort((a, b) => dName(a).localeCompare(dName(b), 'nl'));
-      const anyOn = list.some(d => val(d, 'onoff')), hid = !!S.ovr.hideRooms[n];
+      const lampen = list.filter(isLight), anyOn = lampen.some(d => val(d, 'onoff')), hid = !!S.ovr.hideRooms[n];
       const ed = editMode ? `<button class="btn sm" data-act="roomEdit" data-zone="${esc(n)}">✎ Naam</button><button class="btn sm" data-act="roomHide" data-zone="${esc(n)}">${hid ? '👁 Toon' : '🚫 Verberg'}</button><button class="btn sm" data-act="roomMove" data-zone="${esc(n)}" data-d="-1" aria-label="Omhoog">▲</button><button class="btn sm" data-act="roomMove" data-zone="${esc(n)}" data-d="1" aria-label="Omlaag">▼</button>` : '';
-      return `<div class="zone ${hid ? 'dim' : ''}"><h2>${esc(n)}</h2>${zoneChips(n)}${list.length ? `<button class="btn sm" data-act="zoneall" data-zone="${esc(n)}">${anyOn ? 'Alles uit' : 'Alles aan'}</button>` : ''}${ed}</div>
+      return `<div class="zone ${hid ? 'dim' : ''}"><h2>${esc(n)}</h2>${zoneChips(n)}${lampen.length ? `<button class="btn sm" data-act="zoneall" data-zone="${esc(n)}">${anyOn ? 'Alles uit' : 'Alles aan'}</button>` : ''}${ed}</div>
         ${list.length ? `<div class="grid">${list.map(tile).join('')}</div>` : '<div class="muted">Nog geen apparaten. Open een tegel (✎) en kies deze kamer.</div>'}`;
     }).join('');
   }
@@ -2366,9 +2371,9 @@
     goto: d => { if (d.tab === 'agenda') agPull(); if (d.tab === 'boodschappen' || d.tab === 'start') shopPull(); cfg.tab = d.tab; LS.set('tab', cfg.tab); window.scrollTo(0, 0); render(); },
     settings: () => withPin(openSettings),
     zone: d => { cfg.zone = d.z; LS.set('zone', cfg.zone); render(); },
-    tile: d => { if (editMode) return devEdit(d.id); const x = devices[d.id]; if (x) setCap(d.id, 'onoff', !val(x, 'onoff')); },
+    tile: d => { if (editMode) return devEdit(d.id); const x = devices[d.id]; if (x) schakel(x); },
     more: d => editMode ? devEdit(d.id) : openSheet(d.id),
-    zoneall: d => { const list = Object.values(devices).filter(x => wanted(x) && dRoom(x) === d.zone); const any = list.some(x => val(x, 'onoff')); list.forEach(x => setCap(x.id, 'onoff', !any)); },
+    zoneall: d => { const list = Object.values(devices).filter(x => wanted(x) && isLight(x) && dRoom(x) === d.zone); const any = list.some(x => val(x, 'onoff')); list.forEach(x => setCap(x.id, 'onoff', !any)); },
     alloff: () => lights().filter(d => val(d, 'onoff')).forEach(d => setCap(d.id, 'onoff', false)),
 
     parent: () => {
@@ -2585,7 +2590,7 @@
       ${hasCap(d, 'light_temperature') ? `<label class="lb">Kleurtemperatuur (koud → warm)</label><input type="range" class="temp" id="shTemp" min="0" max="100" value="${Math.round((val(d, 'light_temperature') || 0) * 100)}">` : ''}
       ${hasCap(d, 'light_hue') ? `<label class="lb">Kleur</label><input type="range" class="hue" id="shHue" min="0" max="100" value="${Math.round((val(d, 'light_hue') || 0) * 100)}">` : ''}
       <div class="actions"><button class="btn" id="shClose">Sluiten</button></div>`;
-    $('shOn').onclick = () => setCap(d.id, 'onoff', !val(d, 'onoff'));
+    $('shOn').onclick = () => schakel(d);
     $('shClose').onclick = closeSheet;
     const put = (cap, v) => api(`/manager/devices/device/${d.id}/capability/${cap}`, { method: 'PUT', body: JSON.stringify({ value: v }) });
     const bind = (el, fn) => { if (!el) return; let t; el.oninput = () => { clearTimeout(t); t = setTimeout(() => fn(+el.value), 120); lastInteraction = Date.now(); }; };
